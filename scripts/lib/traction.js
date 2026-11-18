@@ -80,15 +80,23 @@ function cliQuery(root, sql) {
     execFile('supabase', ['db', 'query', '--linked', '--workdir', linkRoot(root), '-o', 'json', sql],
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60000 }, (err, out, errOut) => {
         if (err) return reject(new Error(String(errOut || err.message).replace(/\x1b\[[0-9;]*m/g, '').trim().slice(0, 400)));
-        try {
-          const j = JSON.parse(out);
-          const row = j && Array.isArray(j.rows) ? j.rows[0] : null;
-          let doc = row ? row.doc : null;
-          if (typeof doc === 'string') doc = JSON.parse(doc);
-          resolve(doc);
-        } catch (e) { reject(new Error('could not read the CLI answer: ' + e.message)); }
+        try { resolve(cliDoc(out)); }
+        catch (e) { reject(new Error('could not read the CLI answer: ' + e.message)); }
       });
   });
+}
+// The CLI answers in two shapes. Under an agent's shell (AI_AGENT, CLAUDECODE) it
+// wraps the rows: { boundary, rows, warning }. From Gil's own terminal it prints the
+// bare array. The page read only the first and showed nothing, with no error, when
+// Gil started the console himself (2026-11-18). An unknown shape is an error, never
+// a quiet empty page.
+function cliDoc(out) {
+  const j = JSON.parse(out);
+  const rows = Array.isArray(j) ? j : j && j.rows;
+  if (!Array.isArray(rows)) throw new Error('no rows in the answer');
+  let doc = rows[0] ? rows[0].doc : null;
+  if (typeof doc === 'string') doc = JSON.parse(doc);
+  return doc;
 }
 
 // The segment rule, written once in SQL for the auth sources. `ua` is the user
@@ -351,4 +359,4 @@ select json_build_object(
 // the retention promise (privacy.html): thirteen months. Run at most once a day.
 const PURGE_SQL = `select json_build_object('purged', public.purge_old_telemetry()) as doc;`;
 
-module.exports = { SEGS, WINDOWS, loadContracts, stageName, lvNum, linkRoot, cliQuery, baseSql, telemetrySql, PURGE_SQL, SEG_SQL };
+module.exports = { SEGS, WINDOWS, loadContracts, stageName, lvNum, linkRoot, cliQuery, cliDoc, baseSql, telemetrySql, PURGE_SQL, SEG_SQL };

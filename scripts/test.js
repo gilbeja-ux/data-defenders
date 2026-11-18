@@ -8553,6 +8553,9 @@ await tick();
   check('traction: a stage is named by the game\'s own arithmetic — 07, 09, and the last one ' + tr.lvNum(cs.reduce((n, c) => n + c.n, 0)),
     tr.stageName(cs, 'cargo-run', 6) === '07' && tr.stageName(cs, 'survey', 0) === '09' && tr.stageName(cs, 'cargo-run', -1) === null
     && tr.stageName(cs, cs[cs.length - 1].id, cs[cs.length - 1].n - 1) === tr.lvNum(cs.reduce((n, c) => n + c.n, 0)));
+  check('traction: the CLI answer reads in both shapes (wrapped under an agent, a bare array from a terminal), and an unknown shape throws',
+    tr.cliDoc('{"boundary":"x","rows":[{"doc":{"a":1}}]}').a === 1 && tr.cliDoc('[{"doc":"{\\"a\\":1}"}]').a === 1
+    && tr.cliDoc('[]') === null && (() => { try { tr.cliDoc('{"oops":1}'); return false; } catch (e) { return true; } })());
   const page = read('scripts/traction.html');
   check('traction: the page script parses, and it names stages only through lvNum(base + li + 1)',
     (() => { try { new vm.Script(page.slice(page.indexOf('<script>') + 8, page.lastIndexOf('</script>'))); return true; } catch (e) { return false; } })()
