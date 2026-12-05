@@ -690,6 +690,7 @@ const SHINE_SPAN = 1.4;  // radians the tail covers
 const TUT_LESSON = {
   move:   'SLIDE THE DIALS \u2014 RIDE THE RING',
   normal: 'HIT WITH ANY EMITTER',
+  pair:   'TWO AT ONCE \u2014 ONE EACH',
   wall:   'DEAD ZONE \u2014 GO AROUND!',
   heavy:  'DOCK BOTH EMITTERS TOGETHER',
   line:   'COVER BOTH ENDS \u2014 ONE EACH',
@@ -699,7 +700,7 @@ const TUT_LESSON = {
   strip:  'RIDE THE GOLDEN STRIP'
 };
 const TUT_ACCENT = {
-  move: '143,224,255', normal: '255,96,120', wall: '255,154,60',
+  move: '143,224,255', normal: '255,96,120', pair: '255,96,120', wall: '255,154,60',
   heavy: '143,224,255', line: '111,227,255', lock0: '95,150,255', lock1: '235,244,255',
   pickup: '255,210,74', strip: '255,210,74'
 };
@@ -727,6 +728,14 @@ function netAssign(en) {
   }
   return [p[0].angle, p[1].angle];
 }
+// THE PAIR'S SPLIT (2026-12-05): [node 0's red, node 1's red], whichever way costs the
+// thumbs less travel. Render-side only, read fresh each frame; null once one is down.
+function pairAssign(ten) {
+  const m = ten && ten.mate && !ten.mate.dead && !ten.mate.resolved ? ten.mate : null;
+  if (!m) return null;
+  const d = (i, e) => Math.abs(angDiff(nodes[i].angle, e.angle));
+  return d(0, ten) + d(1, m) <= d(0, m) + d(1, ten) ? [ten.angle, m.angle] : [m.angle, ten.angle];
+}
 let tutFocusRef = null;           // which tut object the lesson state belongs to
 let tutLessonKind = null, tutLessonT0 = 0; // for the line's fade-in on change
 let tutDescNow = null;            // this frame's descriptor, for drawDials to read
@@ -748,6 +757,15 @@ function tutFocusDesc(st, ten) {
       const i = nodes[0] === (Math.abs(angDiff(nodes[0].angle, ten.angle)) <
         Math.abs(angDiff(nodes[1].angle, ten.angle)) ? nodes[0] : nodes[1]) ? 0 : 1;
       ghosts.push({ i, a: ten.angle, col: NODE_COLS[i] });
+    } else if (kind === 'pair') {
+      // one red per emitter, by the cheaper of the two ways to split them (pairAssign);
+      // once one is taken, the other is any emitter's, like a lone red
+      const p = pairAssign(ten);
+      if (p) ghosts.push({ i: 0, a: p[0], col: NODE_COLS[0] }, { i: 1, a: p[1], col: NODE_COLS[1] });
+      else {
+        const i = Math.abs(angDiff(nodes[0].angle, ten.angle)) < Math.abs(angDiff(nodes[1].angle, ten.angle)) ? 0 : 1;
+        ghosts.push({ i, a: ten.angle, col: NODE_COLS[i] });
+      }
     } else if (kind === 'heavy') {
       ghosts.push({ i: 0, a: ten.angle, col: NODE_COLS[0] }, { i: 1, a: ten.angle, col: NODE_COLS[1] });
     } else if (kind === 'line' && ten.partner) {
@@ -1379,6 +1397,11 @@ function drawHUD(g) {
           drawParkSpot(plan[1], 'rgba(' + NODE_COLS[1] + ',0.9)');
         }
       }
+      else if (ten.tut === 'pair' && pairAssign(ten)) { // one arrow per emitter, to its own red
+        const pp = pairAssign(ten);
+        drawGuideArc(nodes[0], pp[0]); drawGuideArc(nodes[1], pp[1]);
+        drawRideLabel('ONE EACH', ten, '#ffb0c0');
+      }
       else if (ten.lock !== undefined) drawGuideArc(nodes[ten.lock], ten.angle);
       else drawGuideArc(nn(ten.angle), ten.angle);
       if (st.card === 'normal' && ten.type === 'normal' && ten.lock === undefined) {
@@ -1756,7 +1779,7 @@ const GLITCH_SLICES = 6;       // horizontal bands a burst tears the traffic int
 const GLITCH_SHIFT = 9;        // px a torn band slides sideways, at most
 const GLITCH_SPLIT = 3;        // px of the colour fringe a burst throws, either side
 // where each diorama stages its bearing, off DISC_BOT, so the turn lands it on the call's
-const CALL_DEMO_OFF = { normal: 0.18, pickup: 0.30, line: -0.75, wall: 1.4 - Math.PI / 2 };
+const CALL_DEMO_OFF = { normal: 0.18, pair: 0.18, pickup: 0.30, line: -0.75, wall: 1.4 - Math.PI / 2 };
 let holoCv = null;             // the simulation buffer: the ring's bounding square, released with the course
 let holoFade = null, holoFadeKey = '', holoFadeCtx = null; // its edge fade, cached per size (drawTutCall)
 const CALL_BUF_R = 1.3;        // the buffer's half-size, × nodeR: room past the ring for a wave's glow

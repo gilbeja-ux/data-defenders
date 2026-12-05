@@ -1136,6 +1136,7 @@ function updateEnemy(en, C) {
         if (tut) { tut.retry = en.tut; tut.t = 0; } // practice trap: no penalty, try again
       } else {
         misses++; combo = 0; comboHeal = 0;
+        telMiss(en); // play statistics: which kind slipped past (34-telemetry.js) — reads en, writes nothing of the sim
         if (!shieldAbsorb(ex, ey, en.angle)) {
           integrity = Math.max(0, integrity - 25); // 4 mistakes = the lane goes unstable
           burst(ex, ey, '#ff4a5e', 20, 3);

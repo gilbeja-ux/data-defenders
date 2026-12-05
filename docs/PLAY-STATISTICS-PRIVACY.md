@@ -14,7 +14,7 @@ it ships, the answers in `PLAY-CONSOLE-ANSWERS.md` stay true.
 |---|---|---|
 | Session | start time, seconds on screen, platform, OS version, device model, app version, locale | once per app session, re-sent with a longer time at each flush |
 | Stage attempt | mode, contract, stage index, result (clear / fail / quit), seconds flown, score, LANE ASSIST | at the end of every stage, replays excluded |
-| Event | a slug and at most twelve short values — `fault` (site and version, never the message), `submit` (outcome and HTTP status), and later the tutorial's and the paywall's own events | when it happens |
+| Event | a slug and at most twelve short values — `fault` (site, version, the scrubbed first line, three stack frames and the scene — the message rides since 2026-12-05), `submit` (outcome and HTTP status), and later the tutorial's and the paywall's own events | when it happens |
 
 All three carry the **anonymous Supabase id** the leaderboard already uses, taken
 from the session token on the server. No advertising id, no device id, no IP
@@ -63,8 +63,10 @@ Why each one:
 - **App interactions** — Play's own words are "how a user interacts with the
   app". Sessions, their length and every stage attempt are exactly that.
 - **Crash logs** — "the number of times your app has crashed". The `fault`
-  event is a count with a site and a version. No stack trace, but the type fits
-  and declaring it costs nothing.
+  event carries the site, the version and, since 2026-12-05, the error's first
+  line (scrubbed of token-shaped runs), its top three stack frames and the scene.
+  That is a crash log in the plain sense, and this type already declares it: no
+  form changes.
 - **Diagnostics** — "any technical diagnostics". Device model, OS version, app
   version and a submit's HTTP status are technical facts about where the app
   runs and how it behaves.

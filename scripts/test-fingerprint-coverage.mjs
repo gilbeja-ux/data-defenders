@@ -11,7 +11,7 @@
 // the verifier bundle test.
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
-const { coverage, BATTERY_V } = require('./lib/sim-fingerprint.js');
+const { coverage, BATTERY_V, bossCoverage, stageNames } = require('./lib/sim-fingerprint.js');
 
 const rows = coverage(process.argv[2] || '.');
 let short = 0;
@@ -29,4 +29,14 @@ if (short) {
   process.exit(1);
 }
 console.log(`  all ${rows.length} boards played to their full authored duration`);
+// THE BOSS DEEP PASS (O-001, 2026-12-05): every fight must be met and played to the
+// machine's death, or the deep signature describes less than the fight it names.
+const names = stageNames(process.argv[2] || '.');
+let bossShort = 0;
+for (const b of bossCoverage(process.argv[2] || '.')) {
+  const ok = b.met >= 0 && b.dead;
+  if (!ok) bossShort++;
+  console.log(`  ${ok ? 'boss ' : 'SHORT'} stage ${names[b.board]}: met at ${(b.met / 60).toFixed(1)}s, ${(b.steps / 60).toFixed(1)}s of duel, ${b.dead ? 'machine down' : 'machine STILL UP'}`);
+}
+if (bossShort) { console.log(`\n${bossShort} boss fight(s) were not played to the end.`); process.exit(1); }
 console.log('\nCOVERAGE OK');

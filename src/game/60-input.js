@@ -921,6 +921,7 @@ function startEnlistment(short, quiet) {
   startQualification(true, 1);
   enlist = { beat: 0, t: 0, short: !!short, out: 0 };
   state = S.ENLIST;
+  telEnlist(0, enlistScript().length, false); // play statistics: the first disc is up (34-telemetry.js)
   // and the first disc's keyframe starts decoding NOW rather than on the frame it
   // is first drawn — the splash owns the screen for a second or so after this, so
   // the fetch has somewhere to happen where nobody is looking. Without it the disc
@@ -958,9 +959,11 @@ function enlistTap() {
   // a line the player SNAPPED has to hold; a line they sat through does not
   if (enlist.snapped && enlist.t < need + ENLIST_HOLD) return;
   if (enlist.beat < enlistScript().length - 1) {
+    telEnlist(enlist.beat + 1, enlistScript().length, enlist.snapped); // play statistics: the disc reached
     enlist.beat++; enlist.t = 0; enlist.snapped = false; sfx.tick();
     return;
   }
+  telEnlist(enlistScript().length, enlistScript().length, enlist.snapped); // play statistics: the last disc lifted
   // THE LAST TAP IS THE DEPLOY PRESS, so it gets a deploy's music: the menu piece
   // bows out over a second while the discs lift, the bus holds its silence, and the
   // run's own take is decoded under it so it lands ON the start sequence — the same
@@ -982,8 +985,13 @@ function startQualification(holdMusic, part, then) {
          doubles: 0, heavies: 0, lines: 0, colors: 0 };
   // the tut object is the whole pupil — its calls, its misses and its rewind tape —
   // so a fresh course is a fresh pupil (newTut, 70-update)
+  // play statistics: a restart swaps the pupil BEFORE resetRun files the old part, so
+  // the old part's last position is read now and held across the swap (34-telemetry.js)
+  telQualSnap(); telQualFreeze = true;
   tut = newTut();
   resetRun();
+  telQualFreeze = false;
+  telQualStep(); // the part's first lesson, under the new attempt's id
   runTrack = pickTrack();
   if (!holdMusic) armRunMusic();
   // no greeting disc: the lane boots straight in, and the first CALL takes it from there

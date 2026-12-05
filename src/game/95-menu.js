@@ -968,7 +968,7 @@ function drawEnd(g) {
       // keeps the hold monotonic, so it can never un-hold and fire mid-card.
       if (nameEntry) nbHold = Math.max(nbHold, endT - T.best);
       const k = ph(T.best + nbHold, T.best + nbHold + 0.42);
-      if (k > 0.001 && !nbFx) { nbFx = true; sfx.newBest(); } // the stamp is heard once (H-20)
+      if (k > 0.001 && !nbFx) { nbFx = true; sfx.newBest(); buzz([15, 50, 15, 50, 40], { note: 'success', strong: 0.5, weak: 0.7 }); } // the stamp is heard once (H-20), and felt
       if (k > 0.001) {
         // overshoot: 1.35 -> 1, easing out. A tag that merely fades in does not read as
         // an award; the scale is what makes it land.

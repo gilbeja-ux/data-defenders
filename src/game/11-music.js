@@ -717,6 +717,38 @@ function tickPadRumble() {
     }
   } catch (e) {}
 }
+// PHONE HAPTICS, PLAYED AS DESIGNED (2026-12-05). Two faults lived here.
+//  1. THE STYLE NAMES WERE WRONG. Capacitor's Haptics reads 'LIGHT' / 'MEDIUM' / 'HEAVY'
+//     (ImpactStyle in @capacitor/haptics 8) and falls back to HEAVY on anything else —
+//     on iOS and Android alike. This sent 'Light' and 'Medium', so every tick, every
+//     red zapped and every menu tap landed as the heaviest thump the phone has.
+//  2. A PATTERN WAS ONE LONG BUZZ. [40, 40, 60] — STABILITY LOST — went out as
+//     vibrate(140): one smear, the same as a rewind's [18, 30, 18] or the pulse's
+//     [30, 30, 90]. Each ON segment is its own impact now, at its own moment, so the
+//     rhythm the game designs is the rhythm the hand feels; a segment of 60 ms or
+//     more lands twice, because a single impact is a tap and that segment is a hold.
+//  3. VERDICTS SPEAK THE PLATFORM'S OWN WORDS. `fx.note` ('success' | 'warning' |
+//     'error') plays the system notification haptic — the one iOS and Android users
+//     already know from every app — for a stage cleared, a stage lost, a new best.
+// The controller path (padRumble) is untouched: it reads the same pattern and fx.
+const HAPTIC_STYLE = ms => (ms >= 30 ? 'HEAVY' : ms >= 20 ? 'MEDIUM' : 'LIGHT');
+const HAPTIC_HOLD = 60; // ms: an ON segment this long is felt as two impacts
+const HAPTIC_NOTE = { success: 'SUCCESS', warning: 'WARNING', error: 'ERROR' };
+function capHaptic(cap, pattern, fx) {
+  if (fx && fx.note && HAPTIC_NOTE[fx.note] && cap.notification) { cap.notification({ type: HAPTIC_NOTE[fx.note] }); return; }
+  if (!Array.isArray(pattern)) { cap.impact({ style: HAPTIC_STYLE(pattern) }); return; }
+  let at = 0;
+  for (let k = 0; k < pattern.length; k += 2) {
+    const on = pattern[k] | 0, style = HAPTIC_STYLE(on);
+    const hits = on >= HAPTIC_HOLD ? [0, Math.round(on / 2)] : [0];
+    for (const h of hits) {
+      const t = at + h;
+      if (t <= 0) cap.impact({ style });
+      else setTimeout(() => { try { cap.impact({ style }); } catch (e) {} }, t);
+    }
+    at += on + (pattern[k + 1] | 0);
+  }
+}
 let buzzMonN = 0, buzzMonAt = -999, buzzMonLast = ''; // the ?padtest monitor reads these
 function buzz(pattern, fx) {
   buzzMonN++; buzzMonAt = time;
@@ -726,10 +758,8 @@ function buzz(pattern, fx) {
   if (!settings.haptics) return;
   const cap = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
   try {
-    if (cap) {
-      if (Array.isArray(pattern)) cap.vibrate({ duration: pattern.reduce((a, b) => a + b, 0) });
-      else cap.impact({ style: pattern >= 30 ? 'Heavy' : pattern >= 20 ? 'Medium' : 'Light' });
-    } else if (navigator.vibrate) navigator.vibrate(pattern);
+    if (cap) capHaptic(cap, pattern, fx);
+    else if (navigator.vibrate) navigator.vibrate(pattern);
   } catch (e) {}
   padRumble(pattern, fx);
 }

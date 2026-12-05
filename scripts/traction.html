@@ -669,11 +669,35 @@ function renderProgress() {
       const mt = el('div', 'meter'); const sp = el('span'); sp.style.width = Math.round(100 * qc / qu) + '%'; mt.appendChild(sp); ct.appendChild(mt);
       ct.appendChild(el('div', 'note', fmt(qc) + ' of ' + fmt(qu) + ' players finished it (' + pct(qc, qu) + ').'));
     } else empty(ct, 'No course runs in this range.');
-    const tk = winRows(DOC.tel.eventKeys).filter(r => inSeg(r[1]) && /^tutorial\./.test(r[2]));
-    if (tk.length) {
-      const agg = {}; for (const r of tk) { const k2 = r[2] + (r[3] ? ' · ' + r[3] : ''); agg[k2] = (agg[k2] || 0) + r[5]; }
-      tableView(ct, ['Tutorial event', 'Players'], Object.entries(agg).sort().map(([k2, n]) => [k2, fmt(n)]), true);
-    } else ct.appendChild(el('div', 'note', 'The tutorial session adds tutorial.* events; they appear here when it ships.'));
+    // LESSON BY LESSON (qual.step / qual.end, 2026-12-05): who reached each lesson of each
+    // part, and how many left on it — a QUIT names the lesson it happened on
+    const qs = winRows(DOC.tel.qualSteps).filter(r => inSeg(r[1])), qe = winRows(DOC.tel.qualEnds).filter(r => inSeg(r[1]));
+    if (qs.length || qe.length) {
+      const L = {};
+      for (const r of qs) { const k2 = r[2] + ':' + r[3]; const v = L[k2] || (L[k2] = { p: r[2], s: r[3], card: r[4], users: 0, quit: 0 }); v.users += r[5]; }
+      for (const r of qe) if (r[3] === 'quit') { const k2 = Object.keys(L).find(x => L[x].p === r[2] && L[x].card === r[5]); if (k2) L[k2].quit += r[8]; }
+      const ends = {}; for (const r of qe) { const k2 = 'Part ' + r[2] + ' · ' + (r[3] === 'clear' && r[4] === 'true' ? 'skipped' : r[3]); ends[k2] = (ends[k2] || 0) + r[8]; }
+      tableView(ct, ['Part', 'Lesson', 'Players reached', 'Left on it'], Object.values(L).sort((a, b) => a.p - b.p || a.s - b.s)
+        .map(v => ['Part ' + v.p, String(v.s + 1).padStart(2, '0') + ' ' + (v.card || '?'), fmt(v.users), fmt(v.quit)]), true);
+      tableView(ct, ['How parts ended', 'Players'], Object.entries(ends).sort().map(([k2, n]) => [k2, fmt(n)]), true);
+    } else ct.appendChild(el('div', 'note', 'Lesson-by-lesson rows (qual.step, qual.end) arrive from the build after 1.1.1.'));
+    // WHY STAGES END (run.end, 2026-12-05): the first miss, what slipped past, and the frame rate
+    const cw = card(g, 'Why stages end', 'From run.end: the second of the first miss, what got past, and how smoothly the lane ran');
+    const rw = winRows(DOC.tel.runWhy).filter(r => inSeg(r[1]) && r[2] === 'campaign');
+    if (rw.length) {
+      const mk = {}; for (const r of winRows(DOC.tel.missKinds)) if (inSeg(r[1])) { const k2 = r[2] + ':' + r[3]; (mk[k2] || (mk[k2] = {}))[r[4]] = ((mk[k2] || {})[r[4]] || 0) + r[5]; }
+      const W2 = {};
+      for (const r of rw) {
+        const k2 = r[3] + ':' + r[4], v = W2[k2] || (W2[k2] = { s: stage(r[3], r[4]), n: 0, fails: 0, t1: 0, t1n: 0, fps: 0, fpsn: 0, slow: 0 });
+        v.n += r[6]; if (r[5] === 'fail') v.fails += r[6];
+        if (r[7] != null) { v.t1 += r[7] * r[6]; v.t1n += r[6]; } if (r[8] != null) { v.fps += r[8] * r[6]; v.fpsn += r[6]; } v.slow += r[9];
+      }
+      tableView(cw, ['Stage', 'Runs', 'Fails', 'First miss', 'Got past', 'Mean fps', 'Slow 2 s windows'], Object.entries(W2)
+        .sort((a, b) => ((a[1].s || {}).no || 0) - ((b[1].s || {}).no || 0)).map(([k2, v]) => [v.s ? v.s.name : k2, fmt(v.n), fmt(v.fails),
+          v.t1n ? (v.t1 / v.t1n).toFixed(1) + ' s' : '—',
+          Object.entries(mk[k2] || {}).sort((a, b) => b[1] - a[1]).map(([kk, nn]) => kk + ' ' + nn).join(', ') || '—',
+          v.fpsn ? Math.round(v.fps / v.fpsn) : '—', fmt(v.slow)]), true);
+    } else empty(cw, 'run.end rows arrive from the build after 1.1.1.');
     const days = dayList(DOC.tel.first);
     const md = {}; for (const r of DOC.tel.modes) if (inSeg(r[1])) { const v = md[r[0]] || (md[r[0]] = { endless: 0, weekly: 0 }); if (r[2] in v) v[r[2]] += r[3]; }
     const cm = card(g, 'Free flow and the weekly lane', 'Attempts per day');
@@ -763,6 +787,36 @@ function renderHealth() {
     const c2 = card(g, 'Where faults happened', 'The error net\'s site, never the message');
     const fw = {}; for (const r of winRows(DOC.tel.eventKeys)) if (inSeg(r[1]) && r[2] === 'fault') fw[r[3] || 'unknown'] = (fw[r[3] || 'unknown'] || 0) + r[4];
     hbars(c2, Object.entries(fw).sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value })), { total: 0 });
+    // THE FAULTS THEMSELVES (2026-12-05): the message's first line, the top frame and the scene
+    const cf = card(g, 'Latest faults', 'Each report: the error, the code it came from, and what was on screen');
+    const fl = (DOC.tel.faults || []).filter(r => inSeg(r[1]));
+    if (fl.length) tableView(cf, ['When', 'Device', 'Error', 'From', 'Where in the game'], fl.slice(0, 25).map(r => {
+      const pr = r[2] || {};
+      return [String(r[0]).slice(0, 16).replace('T', ' '), [r[4], r[5]].filter(Boolean).join(' · ') || r[3] || '?',
+        pr.msg || '(count only, before 1.1.2)', [pr.f1, pr.f2].filter(Boolean).join(' ← ') || '—',
+        [pr.st, pr.bd, pr.t != null ? pr.t + ' s' : '', pr.lfx ? 'lowFX' : '', pr.scr].filter(Boolean).join(' · ') || '—'];
+    }), true);
+    else empty(cf, 'No faults reported.');
+    // WHERE PLAYERS PUT THE GAME AWAY (app.leave): the screen, the part and lesson, the enlistment disc
+    const cl = card(g, 'Where players put the game away', 'app.leave: the screen they were on, and the lesson or disc if they were in the course');
+    const lv = {}; for (const r of winRows(DOC.tel.leaves)) if (inSeg(r[1])) {
+      const k2 = r[2] + (r[3] ? ' · ' + r[3] : '') + (r[4] ? ' · part ' + r[4] : '') + (r[5] ? ' · ' + r[5] : '') + (r[6] !== '' ? ' · disc ' + (+r[6] + 1) : '');
+      const v = lv[k2] || (lv[k2] = [0, 0]); v[0] += r[7]; v[1] += r[8];
+    }
+    const lr = Object.entries(lv).sort((a, b) => b[1][1] - a[1][1]);
+    if (lr.length) tableView(cl, ['Where', 'Times', 'Players'], lr.map(([k2, v]) => [k2, fmt(v[0]), fmt(v[1])]), true);
+    else empty(cl, 'app.leave rows arrive from the build after 1.1.1.');
+    // THE FIRST MINUTE (flow.boot, flow.enlist): the load, and each enlistment disc reached
+    const cm1 = card(g, 'The first minute', 'Load time to the menu or the enlistment, and how far new players read');
+    const bt = winRows(DOC.tel.boot).filter(r => inSeg(r[1])), en = winRows(DOC.tel.enlist).filter(r => inSeg(r[1]));
+    if (bt.length || en.length) {
+      if (bt.length) tableView(cm1, ['Launch', 'Loads', 'Median', '90th pct'], bt.map(r => [r[2] === 'true' ? 'First ever' : 'Returning', fmt(r[3]),
+        r[4] != null ? (r[4] / 1000).toFixed(1) + ' s' : '—', r[5] != null ? (r[5] / 1000).toFixed(1) + ' s' : '—']));
+      const eb = {}; for (const r of en) eb[r[2]] = (eb[r[2]] || 0) + r[4];
+      const nMax = Math.max(0, ...en.map(r => r[3]));
+      if (en.length) tableView(cm1, ['Enlistment', 'Players'], Object.keys(eb).map(Number).sort((a, b) => a - b)
+        .map(b => [b >= nMax ? 'Lifted the last disc' : 'Disc ' + (b + 1) + ' of ' + nMax, fmt(eb[b])]));
+    } else empty(cm1, 'flow.boot and flow.enlist rows arrive from the build after 1.1.1.');
     const c3 = card(g, 'Every event in the range');
     const agg = {}; for (const r of winRows(DOC.tel.eventsWin)) if (inSeg(r[1])) { const v = agg[r[2]] || (agg[r[2]] = [0, 0]); v[0] += r[3]; v[1] += r[4]; }
     const er = Object.entries(agg).sort((a, b) => b[1][0] - a[1][0]);

@@ -191,11 +191,14 @@ function telAttemptOpen() {
       c: mo === 'campaign' && CAMP ? CAMP.id : null,
       li: mo === 'campaign' && Number.isInteger(levelIdx) && levelIdx >= 0 ? levelIdx : null,
       w: mo === 'weekly' && Number.isInteger(weeklyIdx) ? weeklyIdx : null };
+    telRun = telRunBlank(); if (!telQualFreeze) telQual = null;
   } catch (e) { telOpen = null; }
 }
 // the run's own numbers, read and never written
 function telAttemptNumbers(a) {
   a.d = Math.round(Math.min(7200, Math.max(0, Number.isFinite(levelT) ? levelT : 0)) * 10) / 10;
+  // the course never advances levelT: a part's time is its own lane clock
+  if (a.mo === 'qual') { const q = telQualSnap(); a.d = q ? Math.min(7200, q.t) : 0; }
   a.sc = Math.max(0, Math.floor(Number.isFinite(score) ? score : 0));
   a.as = !!assist;
   if (bossTestRun) a.mo = 'drill'; // the passcode boss drill is a tester's tool, never a player's attempt
@@ -208,12 +211,112 @@ function telAttemptClose(result) {
     if (replaying) return;             // watching a run is not flying one
     a.r = result === 'clear' || result === 'fail' ? result : 'quit';
     telPush('a', telAttemptNumbers(a));
+    if (a.mo === 'qual') telQualEnd(a);
+    else if (a.mo !== 'drill') track('run.end', telRunProps(a));
+    telRun = null; if (!telQualFreeze) telQual = null;
     telSoon();
   } catch (e) {}
 }
 // reseedReplay calls this right after it re-asserts `replaying`: the start call
 // it made opened an attempt, and a replay is not one
 function telAttemptDrop() { telOpen = null; }
+
+// ---- WHY A RUN ENDED THE WAY IT DID (2026-12-05) ----
+// The first month's attempt rows said HOW MANY stages failed and never WHY: stage 07
+// failed 6 times at about 10 s each and the rows could not say which interdictor
+// slipped past. A run now keeps a small tally, read at its close as one `run.end`
+// event beside the attempt row (joined by `aid`, the attempt's own id):
+//   mk   misses by kind ('normal2 heavy1 lock1'), t1 the lane second of the first
+//   ms pf mx in   misses, perfects, longest combo, stability left
+//   fps slow lfx  the average frame rate, the ~2 s windows that dropped frames, and
+//                 how many times the lowFX watchdog shed detail (perfTrips)
+// Nothing here runs per frame: 72-tick calls telMiss on the one line a miss costs
+// stability, and perfWatch hands over a window's average every two seconds.
+let telRun = null;
+const telRunBlank = () => ({ mk: {}, t1: -1, ps: 0, pn: 0, slow: 0 });
+// a read of the game's own globals that never throws: the verifier, the harness
+// and this file's sandbox test run without most of them
+const telG = (f, d) => { try { const v = f(); return v === undefined || v === null ? d : v; } catch (e) { return d; } };
+function telMiss(en) {
+  if (!TEL.on || !telRun || !en) return;
+  const k = en.lock !== undefined ? 'lock' : String(en.type || 'x').replace(/[^a-z]/gi, '').slice(0, 8);
+  telRun.mk[k] = (telRun.mk[k] || 0) + 1;
+  if (telRun.t1 < 0) telRun.t1 = telG(() => Math.round(levelT * 10) / 10, -1);
+}
+function telPerfWin(avg) {
+  if (!TEL.on || !telRun || !(avg > 0) || avg > 0.5) return;
+  telRun.ps += avg; telRun.pn++;
+  if (avg > telG(() => PERF_DROP, 1 / 40)) telRun.slow++;
+}
+function telRunProps(a) {
+  const r = telRun || telRunBlank();
+  const mk = Object.keys(r.mk).sort((x, y) => r.mk[y] - r.mk[x]).map(k => k + r.mk[k]).join(' ');
+  return { aid: a.id, r: a.r, d: a.d, ms: telG(() => misses, null), pf: telG(() => perfects, null),
+    mx: telG(() => maxCombo, null), in: telG(() => integrity, null), mk: mk || null,
+    t1: r.t1 >= 0 ? r.t1 : null, fps: r.pn ? Math.round(1 / (r.ps / r.pn)) : null, slow: r.slow,
+    lfx: telG(() => perfTrips, null) };
+}
+// ---- THE QUALIFIER, LESSON BY LESSON (2026-12-05) ----
+// The course files one attempt per part, and the first month read 17 of 22 as QUIT.
+// Three were parts 2 and 3 that ENDED WELL: a part a stage tap owed hands over to
+// its stage (qualHandOver) without endLevel, so nothing closed it, and the stage's
+// own resetRun then filed it as a quit. And every row said 0 s, because the course
+// never advances levelT. Now the hand-over and SKIP close the attempt themselves,
+// a part's time is its own lane clock (tut.clock), and two events say where in the
+// course a player was:
+//   qual.step  each lesson reached: part, lesson index and card, the seconds in,
+//              misses and rewinds so far
+//   qual.end   the part's close: result, skipped or not, and the same position —
+//              so a QUIT names the lesson it happened on
+let telQual = null; // the last position seen, kept past `tut = null` (qualFinish)
+let telQualFreeze = false; // startQualification holds the old part's position across the pupil swap
+function telQualSnap() {
+  try {
+    if (telQualFreeze || typeof tut === 'undefined' || !tut) return telQual;
+    const st = tut.stage | 0, list = typeof qualList === 'function' ? qualList() : [];
+    telQual = { p: telG(() => qualPart, null), s: st, card: (list[st] && list[st].card) || null,
+      t: Math.round((tut.clock || 0) * 10) / 10, mi: tut.misses | 0, rw: tut.rewinds | 0, sk: !!tut.skipped };
+  } catch (e) {}
+  return telQual;
+}
+function telQualStep() {
+  if (!TEL.on) return;
+  const q = telQualSnap();
+  if (q) track('qual.step', { aid: telOpen && telOpen.id, p: q.p, s: q.s, card: q.card, t: q.t, mi: q.mi, rw: q.rw });
+}
+function telQualEnd(a) {
+  const q = telQualSnap() || {};
+  // a part 1 that never got past the enlistment's discs: the beat it was on
+  const eb = telG(() => (enlist && !enlist.out ? enlist.beat : null), null);
+  track('qual.end', { aid: a.id, r: a.r, p: q.p, s: q.s, card: q.card, t: q.t, mi: q.mi, rw: q.rw, sk: !!q.sk, eb });
+}
+// ---- WHERE A PLAYER WAS WHEN THEY PUT THE APP AWAY (2026-12-05) ----
+// 10 of the first 21 players filed no attempt at all. A first launch opens part 1
+// behind the enlistment's discs, and an attempt still open when the app is put
+// away is only filed by the NEXT launch (telBoot) — so a player who left during the
+// first minute and never came back left no row. `app.leave` goes out with the
+// hide's own flush and says where they were; if they come back, nothing is lost.
+function telLeave() {
+  const st = telG(() => Object.keys(S).find(k => S[k] === state), null);
+  const q = telOpen && telOpen.mo === 'qual' ? telQualSnap() : null;
+  track('app.leave', { st, aid: telOpen ? telOpen.id : null, mo: telOpen ? telOpen.mo : null,
+    li: telOpen ? telOpen.li : null, lt: telOpen && !q ? telG(() => Math.round(levelT * 10) / 10, null) : null,
+    p: q ? q.p : null, card: q ? q.card : null, eb: telG(() => (enlist && !enlist.out ? enlist.beat : null), null),
+    fg: telState && telState.cur ? Math.round(telState.cur.fg || 0) : null });
+}
+// ---- THE FIRST MINUTE (2026-12-05) ----
+// flow.boot: the splash has cleared — how long the load took and whether this is the
+// player's first-ever launch. flow.enlist: each disc of the enlistment reached
+// (60-input, enlistTap), so the funnel shows the beat a new player stops on.
+function telBootDone() {
+  if (!TEL.on) return;
+  track('flow.boot', { ms: telG(() => Math.round(performance.now()), null), first: telG(() => !progress.enlisted, null),
+    lfx: telG(() => !!lowFX, null) });
+}
+function telEnlist(beat, of, snapped) {
+  if (!TEL.on) return;
+  track('flow.enlist', { b: beat, n: of, sn: !!snapped });
+}
 
 // ---- track(name, props): the one door for named events ----
 // name: a short dotted slug ('fault', 'submit', 'tutorial.part'). props: ONE flat
@@ -312,6 +415,7 @@ function telHide() {
   if (!TEL.on || telHiddenAt) return;
   telHiddenAt = Date.now();
   telBank(); telFgFrom = 0;
+  try { telLeave(); } catch (e) {}
   // a killed app never comes back to close its stage, so the next launch does it
   try { telState.open = telOpen ? telAttemptNumbers(Object.assign({}, telOpen)) : null; } catch (e) { telState.open = null; }
   telSave();
@@ -327,19 +431,65 @@ function telShow() {
   telSave();
   telArm();
 }
-// A SYSTEM FAULT, COUNTED. The error net (99-boot.js) keeps its record in one
-// localStorage slot, and the next feedback note carries the message (the
-// 2026-09-06 decision). This sends a COUNT and nothing else: where it broke and
-// which version, never the message, so the note stays the one place the words go.
+// A SYSTEM FAULT, REPORTED (Gil, 2026-12-05: "send the crash message with the
+// fault"). Until 1.1.1 this sent a COUNT: where it broke and which version, never
+// the message, because the 2026-09-06 decision kept the words for a feedback note.
+// The first month showed the cost: 10 faults on 3 Android phones and not one note,
+// so nothing said what broke. The store forms already declare crash data (Play:
+// App info and performance → Crash logs; Apple: Diagnostics → Crash Data, since
+// 1.1.0), so the report now carries what fixes a bug:
+//   msg     the error's first line, scrubbed of anything token-shaped
+//   f1–f3   the top three stack frames as `fn file.js:line:col` — code, not data
+//   st bd t the state, the board and the lane second it broke on (crashScene)
+//   lfx scr whether lowFX was on, and the screen (size, rotation, DPR)
+//   log     the last few named moments the event log kept (EV_LOG)
+// Nothing typed by a player rides here: a handle or a note never reaches an
+// error message, and telScrub cuts any long run of id-like characters anyway.
+const telScrub = x => String(x || '').replace(/https?:\/\/[^\s)]*\/([\w.-]+)/g, '$1').replace(/[A-Za-z0-9+/=_-]{24,}/g, '…');
+function telFrames(msg) {
+  const out = [];
+  for (const ln of String(msg || '').split('\n').slice(1)) {
+    const m = /([\w.-]+\.(?:js|mjs)):(\d+):(\d+)/.exec(ln);
+    if (!m) continue;
+    // Chrome: `at fn (url:l:c)` · Safari/WebKit: `fn@url:l:c`
+    const fm = /^\s*at\s+([^\s(]+)\s+\(/.exec(ln) || /^\s*([^\s@]+)@/.exec(ln);
+    const fn = fm ? fm[1].replace(/^Object\./, '').slice(0, 28) : '';
+    out.push(((fn ? fn + ' ' : '') + m[1] + ':' + m[2] + ':' + m[3]).slice(0, 64));
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+function telFaultProps(r) {
+  const msg = String(r.msg || '');
+  const fr = telFrames(msg);
+  const sc = {};
+  for (const part of String(r.scene || '').split(' ')) { const i = part.indexOf('='); if (i > 0) sc[part.slice(0, i)] = part.slice(i + 1); }
+  const t = Number(sc.t);
+  // key order is the trim order: telProps drops from the END past 900 bytes, so the log goes first
+  return { where: String(r.where || '').slice(0, 24), ver: String(r.ver || '').slice(0, 16),
+    msg: telScrub(msg.split('\n')[0]).slice(0, 64), f1: fr[0], f2: fr[1], f3: fr[2],
+    st: sc.state, bd: sc.board, t: sc.t !== undefined && Number.isFinite(t) ? t : undefined, lfx: sc.lowFX === '1',
+    scr: sc.screen, log: sc.log };
+}
 function telFaultCheck() {
   try {
     const raw = localStorage.getItem(FB_ERROR_KEY);
-    if (!raw) return;
+    if (!raw) return false;
     const r = JSON.parse(raw) || {};
-    if (!r.at || r.at === telState.faultAt) return;
+    if (!r.at || r.at === telState.faultAt) return false;
     telState.faultAt = r.at;
-    track('fault', { where: String(r.where || '').slice(0, 24), ver: String(r.ver || '').slice(0, 16) });
-  } catch (e) {}
+    track('fault', telFaultProps(r));
+    return true;
+  } catch (e) { return false; }
+}
+// THE ERROR NET CALLS THIS THE MOMENT IT FILES A RECORD (99-boot, crashRecord), so a
+// fault reaches the server in the session it happened in. It used to wait for the
+// next launch, and a player who hit a SYSTEM FAULT and never came back never sent it.
+// A hard fault (the frame or the boot) has stopped the game, so it flushes at once,
+// the way a hide does; a soft one rides the normal timer.
+function telFaultNow(hard) {
+  if (!TEL.on || !telState) return;
+  if (telFaultCheck() && hard) telFlush(true);
 }
 function telBoot() {
   TEL.on = telLive();

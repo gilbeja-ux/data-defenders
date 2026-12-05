@@ -465,6 +465,9 @@ function endLevel(win) {
   endDropT = win ? 0 : -1;            // victory: the lane drops out of warp
   stripSound(false, 0);
   endRunMusic();
+  // the verdict in the hand (2026-12-05): the platform's own success / error haptic on a
+  // phone, a short swell on a pad. The course's QUALIFIED already buzzed on its stamp.
+  if (!qual) buzz(win ? [20, 60, 40] : [60, 40, 90], { note: win ? 'success' : 'error', strong: win ? 0.45 : 0.9, weak: 0.5 });
   endWin = win; endT = 0; endFxStars = 0; endTickT = 0; nbHold = 0;
   nbFx = false; endKeysFx = false; endUnlocked = false;
   endStars = win && !endless && !qual && !assist ? (integrity >= 90 ? 3 : integrity >= 60 ? 2 : 1) : 0;

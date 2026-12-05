@@ -89,6 +89,7 @@ function perfWatch(rawDt) {
   if (perfWin < 2) return;             // ~2s rolling window
   const avg = perfAcc / perfN;
   workAvg = workN ? (workAcc / workN) / 1000 : 0; // ms -> seconds, same units as avg
+  telPerfWin(avg); // play statistics: one window's frame health, every ~2 s (34-telemetry.js)
   perfAcc = 0; perfN = 0; perfWin = 0; workAcc = 0; workN = 0;
   if (!lowFX) {
     // either signal is enough: dropping frames, OR making the budget but working
@@ -530,6 +531,7 @@ function splashEnd(skip) {
     return;
   }
   SPLASH.on = false;
+  telBootDone(); // play statistics: the load landed (34-telemetry.js)
   if (SPLASH.src && AC) { // bow out fast on a skip; a natural end is already silent
     try {
       SPLASH.gain.gain.setValueAtTime(SPLASH.gain.gain.value, AC.currentTime);
@@ -1001,6 +1003,8 @@ function crashRecord(e, where) {
   }
   evLog('err:' + where);
   try { localStorage.setItem(FB_ERROR_KEY, JSON.stringify(rec)); } catch (e2) {}
+  // play statistics: the report goes out now, not at the next launch (34-telemetry.js)
+  try { if (typeof telFaultNow === 'function') telFaultNow(!!CRASH_HARD[where]); } catch (e2) {}
   return rec;
 }
 function crashCatch(e, where) {
@@ -1040,7 +1044,9 @@ function drawCrash() {
     ctx.globalAlpha = pulse;
     y = discPara(cx, cy, R, 'TAP ANYWHERE TO RESTART', y + px * 0.5, '#ffe27a', px, '700');
     ctx.globalAlpha = 1;
-    discPara(cx, cy, R, 'The error is kept on this device. FEEDBACK in SETTINGS can send it to the developer.', y + px * 0.3, 'rgba(150,190,225,0.72)', sm);
+    // a store build has already reported it (telFaultNow); a dev page keeps it here
+    discPara(cx, cy, R, TEL.on ? 'A report went to the developer. FEEDBACK in SETTINGS can add a note.'
+      : 'The error is kept on this device. FEEDBACK in SETTINGS can send it to the developer.', y + px * 0.3, 'rgba(150,190,225,0.72)', sm);
   } catch (e) {
     // the disc kit itself is what broke: plain text, nothing else to lean on
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

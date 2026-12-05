@@ -138,7 +138,8 @@ function loadSim(root) {
   enemies: () => enemies, pickups: () => pickups, nodes, getState: () => state, levelT: () => levelT,
   setPadHold: (a, b) => { padHold[0] = a; padHold[1] = b; },
   pinIntegrity: () => { integrity = 100; },
-  firePulse, getPulse: () => pulseCharge, PULSE_MAX: () => PULSE_MAX,
+  firePulse, getPulse: () => pulseCharge, PULSE_MAX: () => PULSE_MAX, boss: () => boss,
+  fillPulse: k => { pulseCharge[k] = PULSE_MAX; },
   stats: () => ({ score, integrity, misses, zaps, perfects, maxCombo })
 };`;
   // eslint-disable-next-line no-eval
@@ -294,4 +295,110 @@ function coverage(root) {
   return out;
 }
 
-module.exports = { simLevels, simDigest, computeLevels, coverage, BATTERY_V };
+// ---------- THE BOSS DEEP PASS (O-001, 2026-12-05) ----------
+// The battery plays a lane for `duration * 60 + 240` steps. On the five boss lanes
+// the machine surfaces near step 3000 of a ~3240 budget, so the id saw 240 steps of a
+// fight that runs thousands: BEAM_BURST moved 0.30 s → 1.05 s, re-scored two boss
+// lanes outright, and the digest still said 0 of 41 boards moved. Every "nothing
+// moved" about boss code was worthless, and the house rule became "after boss code,
+// deploy strict".
+//
+// THE PUBLIC IDS DO NOT CHANGE. A board's id is what the store build in players'
+// hands compares against the deployed one (sim-ids), and what submit-run checks a
+// score's `boardSim` against: re-issuing the five boss ids would mark every boss
+// stage UPDATE GAME TO POST SCORES on every installed copy until it updated, for a
+// change in the evidence, not the rules. So the deep pass is a SECOND signature, read
+// only by the deploy tooling: build-verifier compares it with the one recorded at the
+// last build (supabase/functions/submit-run/boss-deep.json) and refuses --compatible
+// when a boss fight plays differently. Same immortal pilot, same fixed input, played
+// until the machine dies or BOSS_TAIL more steps run out, with the machine's own
+// state sampled every BOSS_SAMPLE steps from the moment it surfaces.
+const BOSS_TAIL = 10800;  // steps past the lane budget: 180 s of duel (contract 5 needs ~150)
+const BOSS_SAMPLE = 30;   // a half-second of the machine's state
+// THE ARMOURER. The pilot banks a pulse orb in about three minutes of duel (PULSE_MAX
+// 45), so left alone the machine is never wounded and the deep pass would describe
+// only its first phase. So the fight runs NATURALLY for BOSS_NATURAL steps — the
+// charge it banks is sampled with the machine, which is what catches a change to the
+// duel's feed (BOSS_FEED) — and then an orb is filled and fired every BOSS_ARM steps,
+// the way the battery pins integrity: not a measure of whether the fight can be won,
+// a way to walk every phase, the LAST STAND and the death through the same inputs.
+const BOSS_NATURAL = 2400; // 40 s untouched
+const BOSS_ARM = 300;      // then a full orb every 5 s: the lamp's emitter, else alternating
+function bossSnap(b) {
+  return Object.keys(b).sort().filter(k => ['number', 'boolean', 'string'].includes(typeof b[k]))
+    .map(k => k + '=' + (typeof b[k] === 'number' ? (Number.isFinite(b[k]) ? b[k].toFixed(4) : String(b[k])) : b[k])).join(';');
+}
+let lastBoss = { met: -1, steps: 0, dead: false };
+function bossSignature(V, steps) {
+  const seen = new WeakSet(), sig = [];
+  let i = 0, met = -1, gone = false;
+  for (; i < steps && V.getState() !== V.S.END; i++) {
+    driveStep(V, i);
+    const b = V.boss();
+    if (b && met < 0) met = i;
+    if (met >= 0 && !b) gone = true;
+    // the LAST STAND takes both keys as one; a live lamp (the mimic, the blockade's
+    // mimic layer) takes only its own emitter's pulse; anything else alternates
+    if (b && i - met >= BOSS_NATURAL && (i - met) % BOSS_ARM === 0) {
+      if (b.lastStand) { V.fillPulse(0); V.fillPulse(1); V.firePulse(0); V.firePulse(1); }
+      else {
+        const k = b.lamp === 0 || b.lamp === 1 ? b.lamp : ((i - met) / BOSS_ARM) % 2;
+        V.fillPulse(k); V.firePulse(k);
+      }
+    }
+    if (b && (i - met) % BOSS_SAMPLE === 0) sig.push('B' + (i - met) + ':' + bossSnap(b) + ';P=' + V.getPulse().map(x => Number(x).toFixed(3)).join('/'));
+    if (met >= 0) for (const e of V.enemies()) if (!seen.has(e)) { seen.add(e); sig.push(e.type + '@' + Number(e.angle).toFixed(5)); }
+  }
+  const s = V.stats();
+  sig.push(`|${s.score}/${s.misses}/${s.zaps}/${s.perfects}/${s.maxCombo}|met=${met}|end=${i}`);
+  lastBoss = { met, steps: met >= 0 ? i - met : 0, dead: gone || V.getState() === V.S.END };
+  return sig.join(',');
+}
+function computeBossDeep(root, withCoverage) {
+  const V = loadSim(root);
+  V.installCampaign(V.CAMPAIGNS[0]);
+  playBoard(V, () => V.startLevel(0), 600); // the same warm-up the battery burns
+  const out = {}, cov = [];
+  for (const camp of V.CAMPAIGNS) {
+    V.installCampaign(camp);
+    const levels = V.LEVELS();
+    for (let i = 0; i < levels.length; i++) {
+      if (!(levels[i] && levels[i].boss)) continue;
+      const dur = Number(levels[i].duration) || 60;
+      const steps = Math.ceil(dur * 60) + 240 + BOSS_TAIL;
+      V.resetCanonical(); V.setViewport(800, 450);
+      V.installCampaign(camp); V.startLevel(i);
+      V.setIntro(999); V.setState(V.S.PLAY); V.setPadHold(true, true);
+      out[`${camp.id}:${i}`] = hash12(bossSignature(V, steps));
+      cov.push(Object.assign({ board: `${camp.id}:${i}` }, lastBoss));
+    }
+  }
+  return withCoverage ? { boards: out, coverage: cov } : out;
+}
+// cached like the battery, beside it, under the same source key
+function simBossDeep(root, opts) {
+  const src = crypto.createHash('sha256')
+    .update(fs.readFileSync(path.join(root, 'src', 'campaigns.js'), 'utf8'))
+    .update(gameSource(root)).update(fs.readFileSync(__filename, 'utf8')).digest('hex');
+  const cachePath = path.join(root, '.sim-bossdeep.json');
+  if (!(opts && opts.force)) {
+    try { const c = JSON.parse(fs.readFileSync(cachePath, 'utf8')); if (c.key === src) return c.boards; } catch (e) {}
+  }
+  const boards = computeBossDeep(root);
+  try { fs.writeFileSync(cachePath, JSON.stringify({ key: src, boards }, null, 2) + '\n'); } catch (e) {}
+  return boards;
+}
+const bossCoverage = root => computeBossDeep(root, true).coverage;
+// board key → the stage's NAME, 01–40, counted across the contracts the way levelNo
+// does (house law: a person reads a stage number, never a board key)
+function stageNames(root) {
+  const V = loadSim(root), out = {};
+  let base = 0;
+  for (const camp of V.CAMPAIGNS) {
+    camp.levels.forEach((l, i) => { out[`${camp.id}:${i}`] = String(base + i + 1).padStart(2, '0'); });
+    base += camp.levels.length;
+  }
+  return out;
+}
+
+module.exports = { simLevels, simDigest, computeLevels, coverage, BATTERY_V, simBossDeep, computeBossDeep, bossCoverage, stageNames, BOSS_TAIL };

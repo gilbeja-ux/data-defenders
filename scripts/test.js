@@ -417,6 +417,7 @@ function cross(en) { // place at the ring and step one tick
   const hz = G.geo().hitZ;
   en.z = hz;
   if (en.partner) en.partner.z = hz;
+  if (en.mate) en.mate.z = hz; // a pair arrives together (2026-12-05)
   G.update(0.01);
 }
 
@@ -2690,8 +2691,8 @@ check('part 1 is one run, opening on the controls, in the lane, with no disc',
   check('the course is three parts, each closing on one QUALIFIED of its own',
     G.QUAL_PART_N === 3 && [1, 2, 3].every(n => P[n].list.filter(s2 => s2.card === 'done').length === 1
       && P[n].list[P[n].list.length - 1].card === 'done' && Array.isArray(P[n].stamp) && P[n].stamp.length === 2));
-  check(`part 1 is the controls, the basic enemy and the power-up, and no dead zone (${kindsOf(1)})`,
-    same(kindsOf(1), ['move', 'normal', 'normal', 'pickup', 'done']));
+  check(`part 1 is the controls, the basic enemy, the pair and the power-up, and no dead zone (${kindsOf(1)})`,
+    same(kindsOf(1), ['move', 'normal', 'normal', 'pair', 'pickup', 'done']));
   check(`part 2 is armor, the barrier net, the dead zone and the ribbon (${kindsOf(2)})`,
     same(kindsOf(2), ['heavy', 'line', 'wall', 'strip', 'done']));
   check(`part 3 is the phase locks alone (${kindsOf(3)})`,
@@ -2711,13 +2712,14 @@ check('part 1 is one run, opening on the controls, in the lane, with no disc',
   const ribbonGate = /\(endless \|\| levelIdx >= (\d+)\)\) \{\s*ribbonT -= sdt;/.exec(tick);
   const debut = {
     move: 1, normal: 1, pickup: 1,  // the filler drop runs from the first stage (asserted below)
+    pair: firstWith(l => (l.doubles || 0) > 0), // paired traffic: stage 02 (2026-12-05)
     heavy: firstWith(l => (l.heavies || 0) > 0), line: firstWith(l => (l.lines || 0) > 0),
     wall: firstWith(l => (l.walls || 0) > 0), lock0: firstWith(l => (l.colors || 0) > 0),
     lock1: firstWith(l => (l.colors || 0) > 0),
     strip: ribbonGate ? +ribbonGate[1] + 1 : 0
   };
   check(`the debuts read off the first contract: armor 03, nets 05, ribbons 05, dead zones 06, locks 07 (${JSON.stringify(debut)})`,
-    debut.heavy === 3 && debut.line === 5 && debut.strip === 5 && debut.wall === 6 && debut.lock0 === 7);
+    debut.pair === 2 && debut.heavy === 3 && debut.line === 5 && debut.strip === 5 && debut.wall === 6 && debut.lock0 === 7);
   const taughtIn = k => [1, 2, 3].find(n => kindsOf(n).includes(k));
   const owedBy = k => [3, 2, 1].find(n => P[n].stage <= debut[k]);
   const off = Object.keys(debut).filter(k => taughtIn(k) !== owedBy(k));
@@ -2746,7 +2748,7 @@ check('part 1 is one run, opening on the controls, in the lane, with no disc',
 }
 // EVERY DISC IS STILL DRAWN: the dioramas are the calls' source now, and the disc
 // renderer still carries them for the bench
-for (const k of ['move', 'normal', 'wall', 'heavy', 'line', 'lock', 'pickup', 'strip'])
+for (const k of ['move', 'normal', 'pair', 'wall', 'heavy', 'line', 'lock', 'pickup', 'strip'])
   drawOk('field briefing disc: ' + k, () => { G.setState(G.S.INFO); G.showInfoCard(k); });
 G.setState(G.S.PLAY);
 check('the first SLIDE rep opens on a CALL, and the lane never parks on a disc',
@@ -2884,6 +2886,19 @@ check('practice trap 1 arrives on the bearing it was called on', waitLive(4) && 
   check('and the lane runs forward again', G.getLaneVel() === 1);
   drawOk('the ghost carriage after a rewind', () => { G.setState(G.S.PLAY); });
   check('…and this time the red is taken', zapPractice());
+}
+// THE PAIR (2026-12-05): stage 02's paired traffic, two reds called together
+settle();
+check('part 1: the pair follows the reds', G.qualStage().card === 'pair');
+passCall('pair');
+{
+  const live = () => G.enemies().filter(e => e.tut === 'pair' && !e.dead && !e.resolved);
+  waitLive(4);
+  const two = live();
+  check(`the pair is two reds on opposite sides, each the other's mate (${two.length} live)`,
+    two.length === 2 && two[0].mate === two[1] && Math.abs(Math.cos(two[0].angle - two[1].angle) + 1) < 1e-6);
+  drawOk('the pair lesson: one arrow and one pad ghost per emitter', () => { G.setState(G.S.PLAY); });
+  check('one emitter on each red takes the pair together', zapPractice() && live().length === 0);
 }
 // PART 1 CLOSES ON THE POWER-UP: the filler drops a relay from stage 01, so it is
 // taught before it. The dead zone that used to ride the red stage is part 2's now.
@@ -8406,6 +8421,53 @@ await tick();
     /if \(replaying\) \{ endWin = win;[^\n]*return; \}\n  telAttemptClose\(win \? 'clear' : 'fail'\);/.test(rpl)
     && /replaying = true;\n  telAttemptDrop\(\);/.test(rpl)
     && /else \{ \/\/ QUIT rides the same drive-back[^\n]*\n        telAttemptClose\('quit'\);/.test(brf));
+  check('play stats (2026-12-05): the hooks — a miss names its kind, perfWatch hands over its window, the error net reports at once, the hand-over and SKIP close the part',
+    /misses\+\+; combo = 0; comboHeal = 0;\n        telMiss\(en\);/.test(read('src/game/72-tick.js'))
+    && /telPerfWin\(avg\);/.test(read('src/game/99-boot.js')) && /telFaultNow\(!!CRASH_HARD\[where\]\)/.test(read('src/game/99-boot.js'))
+    && /telAttemptClose\('clear'\);\n  tut\.leaving = true;/.test(read('src/game/70-update.js'))
+    && (read('src/game/70-update.js').match(/telAttemptClose\('clear'\)/g) || []).length === 2);
+  // ---- PHONE HAPTICS (2026-12-05): Capacitor's own style names, a pattern played as impacts ----
+  {
+    const mus = read('src/game/11-music.js');
+    const src = mus.slice(mus.indexOf('const HAPTIC_STYLE'), mus.indexOf('let buzzMonN'));
+    const calls = [], timers = [];
+    const cap = { impact: o => calls.push('i:' + o.style), notification: o => calls.push('n:' + o.type), vibrate: () => calls.push('vibrate') };
+    const hctx = { setTimeout: (fn, t) => { timers.push(t); fn(); }, Math };
+    vm.createContext(hctx);
+    vm.runInContext(src + ';globalThis.capHaptic = capHaptic;', hctx);
+    hctx.capHaptic(cap, 8); hctx.capHaptic(cap, 20); hctx.capHaptic(cap, 30);
+    check('haptics: impact styles use Capacitor\'s own names — LIGHT, MEDIUM, HEAVY (anything else plays HEAVY)',
+      calls.join() === 'i:LIGHT,i:MEDIUM,i:HEAVY' && !/style: '(Heavy|Medium|Light)'/.test(mus));
+    calls.length = 0; timers.length = 0;
+    hctx.capHaptic(cap, [40, 40, 60]);
+    check('haptics: a pattern is its own impacts at its own moments, a long segment felt twice — never one vibrate()',
+      calls.join() === 'i:HEAVY,i:HEAVY,i:HEAVY' && timers.join() === '80,110' && !calls.includes('vibrate'));
+    calls.length = 0;
+    hctx.capHaptic(cap, [20, 60, 40], { note: 'success' });
+    check('haptics: a verdict plays the platform\'s notification haptic', calls.join() === 'n:SUCCESS');
+    check('haptics: a stage cleared or lost, a new best and QUALIFIED each carry a note',
+      /buzz\(win \? \[20, 60, 40\] : \[60, 40, 90\], \{ note: win \? 'success' : 'error'/.test(read('src/game/61-replay.js'))
+      && /sfx\.newBest\(\); buzz\([^)]*note: 'success'/.test(read('src/game/95-menu.js'))
+      && /buzz\(\[30, 40, 90\], \{ note: 'success' \}\)/.test(read('src/game/70-update.js')));
+  }
+  // ---- O-001 (2026-12-05): the boss deep pass ----
+  {
+    // in a child process: loading the sim installs its own DOM stubs on the global
+    // object, which would overwrite this harness's
+    const cov = JSON.parse(require('child_process').execFileSync(process.execPath, ['-e',
+      `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(ROOT, 'scripts', 'lib', 'sim-fingerprint.js'))}).bossCoverage(${JSON.stringify(ROOT)})))`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    const rec = JSON.parse(read('supabase/functions/submit-run/boss-deep.json'));
+    const bossLanes = G.CAMPAIGNS.flatMap(c => c.levels.map((l, i) => (l.boss ? c.id + ':' + i : null))).filter(Boolean);
+    check('boss deep pass: the record names exactly the five boss lanes',
+      bossLanes.length === 5 && Object.keys(rec.boards).sort().join() === bossLanes.slice().sort().join());
+    check(`boss deep pass: every fight is met and played to the machine's death (${cov.map(b => b.dead ? 'down' : 'UP').join(' ')})`,
+      cov.length === 5 && cov.every(b => b.met >= 0 && b.dead));
+    const bv = read('scripts/build-verifier.js');
+    check('boss deep pass: --compatible refuses when a fight moved, and the build writes the record',
+      /if \(COMPATIBLE && bossMoved\.length && !process\.argv\.includes\('--boss-moved-ok'\)\)/.test(bv) && /process\.exit\(1\)/.test(bv)
+      && /fs\.writeFileSync\(bossDeepPath/.test(bv));
+  }
   check('play stats: MY DATA\'s forget empties the queue, and every submit outcome is counted',
     /progress\.fbOut = null;\n[^\n]*\n  if \(typeof telForget === 'function'\) telForget\(\);/.test(lb)
     && (lb.match(/telSubmit\(run, /g) || []).length === 4);
@@ -8433,20 +8495,27 @@ await tick();
     };
     ctx.globalThis = ctx;
     vm.createContext(ctx);
-    vm.runInContext(tel + '\n;globalThis.__t = { TEL, get state() { return telState; }, get open() { return telOpen; }, telAttemptOpen, telAttemptClose, telAttemptDrop, track, telFlush, telForget, telHide, telShow, telSetOff };', ctx);
+    vm.runInContext(tel + '\n;globalThis.__t = { TEL, get state() { return telState; }, get open() { return telOpen; }, telAttemptOpen, telAttemptClose, telAttemptDrop, track, telFlush, telForget, telHide, telShow, telSetOff, telMiss, telPerfWin, telQualStep };', ctx);
     return { ctx, t: ctx.__t, sent };
   };
   {
     const lsF = LS();
-    lsF.setItem('warpVanguard.lastError', JSON.stringify({ at: '2026-11-05T10:00:00.000Z', where: 'frame', ver: '1.1.0', msg: 'TypeError: secret words' }));
+    lsF.setItem('warpVanguard.lastError', JSON.stringify({ at: '2026-11-05T10:00:00.000Z', where: 'frame', ver: '1.1.0',
+      msg: "TypeError: Cannot read properties of undefined (reading 'z') eyJhbGciOiJIUzI1NiJ9abcdefghijklmnop\n    at drawHud (https://localhost/game/90-hud.js:812:19)\n    at frameBody (https://localhost/game/99-boot.js:1101:5)\nrender@capacitor://localhost/game/99-boot.js:1720:3\n    at frame (https://localhost/game/99-boot.js:1056:9)",
+      scene: 'place=cargo-run:6 state=PLAY board=cargo-run:6 t=10.4 lowFX=1 screen=844x390r@3 log=start,win,loss' }));
     const { ctx, t } = boot({ localStorage: lsF });
     const c = t.state.cur;
     check('play stats: a shipped shell boots on, with one session row that names the device coarsely',
       t.TEL.on === true && !!c && /^[0-9a-f-]{36}$/.test(c.id) && c.p === 'android' && c.ch === 'store'
       && c.os === 'Android 16' && c.m === 'Pixel 9a' && c.v === '1.1.0' && c.l === 'en-GB');
     const f = t.state.q.e.find(e => e.n === 'fault');
-    check('play stats: a fault the error net kept is COUNTED — its site and version, never its message',
-      !!f && f.pr.where === 'frame' && f.pr.ver === '1.1.0' && !JSON.stringify(t.state.q.e).includes('secret'));
+    // 2026-12-05: the report carries the message's first line, its top frames and the scene
+    check('play stats: a fault is REPORTED — site, version, the first line scrubbed of token-shaped runs, three frames, the scene',
+      !!f && f.pr.where === 'frame' && f.pr.ver === '1.1.0'
+      && f.pr.msg.startsWith("TypeError: Cannot read properties of undefined (reading 'z')") && !JSON.stringify(f.pr).includes('eyJhbGci')
+      && f.pr.f1 === 'drawHud 90-hud.js:812:19' && f.pr.f2 === 'frameBody 99-boot.js:1101:5' && f.pr.f3 === 'render 99-boot.js:1720:3'
+      && f.pr.st === 'PLAY' && f.pr.bd === 'cargo-run:6' && f.pr.t === 10.4 && f.pr.lfx === true && f.pr.scr === '844x390r@3'
+      && Object.keys(f.pr).length <= 12);
     // a stage, cleared
     t.telAttemptOpen(); ctx.score = 41230; ctx.levelT = 93.456; t.telAttemptClose('clear');
     const a = t.state.q.a[t.state.q.a.length - 1];
@@ -8469,6 +8538,26 @@ await tick();
       t.track('submit', { why: 'ok', st: 200, deep: { a: 1 }, 'bad key': 1, long: 'x'.repeat(200), n: NaN }) === true
       && JSON.stringify(t.state.q.e[t.state.q.e.length - 1].pr) === JSON.stringify({ why: 'ok', st: 200, long: 'x'.repeat(64) })
       && t.track('Bad Name') === false && t.track('x') === false);
+    // 2026-12-05: a run closes with WHY — misses by kind and the frame health beside the attempt row
+    ctx.misses = 2; ctx.perfects = 7; ctx.maxCombo = 11; ctx.integrity = 50; ctx.perfTrips = 1; ctx.PERF_DROP = 1 / 40;
+    t.telAttemptOpen(); ctx.levelT = 9.94;
+    t.telMiss({ type: 'heavy' }); t.telMiss({ type: 'normal', lock: 1 }); t.telMiss({ type: 'heavy' });
+    t.telPerfWin(1 / 60); t.telPerfWin(1 / 30);
+    const aid = t.open.id; t.telAttemptClose('fail');
+    const re = t.state.q.e[t.state.q.e.length - 1];
+    check('play stats: a run closes with a run.end beside its row — misses by kind, the first miss, frame health',
+      re.n === 'run.end' && re.pr.aid === aid && re.pr.r === 'fail' && re.pr.mk === 'heavy2 lock1' && re.pr.t1 === 9.9
+      && re.pr.ms === 2 && re.pr.pf === 7 && re.pr.mx === 11 && re.pr.in === 50 && re.pr.fps === 40 && re.pr.slow === 1 && re.pr.lfx === 1);
+    // a qualifier part: its own lane clock, and a qual.end that names the lesson
+    ctx.qual = true; ctx.qualPart = 2;
+    ctx.qualList = () => [{ card: 'heavy' }, { card: 'line' }, { card: 'wall' }];
+    ctx.tut = { stage: 1, clock: 31.27, misses: 2, rewinds: 1 };
+    t.telAttemptOpen(); t.telQualStep(); ctx.tut.stage = 2; t.telAttemptClose('clear');
+    const qa = t.state.q.a[t.state.q.a.length - 1], qe = t.state.q.e[t.state.q.e.length - 1], qs = t.state.q.e[t.state.q.e.length - 2];
+    check('play stats: a qualifier part files its own lane time and a qual.end naming its lesson; each lesson reached is a qual.step',
+      qa.mo === 'qual' && qa.d === 31.3 && qa.r === 'clear' && qe.n === 'qual.end' && qe.pr.p === 2 && qe.pr.card === 'wall' && qe.pr.mi === 2 && qe.pr.rw === 1
+      && qs.n === 'qual.step' && qs.pr.card === 'line' && qs.pr.s === 1);
+    ctx.qual = false; ctx.tut = null;
     for (let i = 0; i < 400; i++) t.track('tutorial.step', { i });
     check('play stats: a queue never grows past its cap — the oldest row goes first', t.state.q.e.length === t.TEL.cap && t.state.q.e[t.state.q.e.length - 1].pr.i === 399);
   }
@@ -8477,16 +8566,21 @@ await tick();
     t.telAttemptOpen(); t.telAttemptClose('fail'); t.track('submit', { why: 'verify', st: 400 });
     const ok = await t.telFlush(false);
     const b = sent[0] && sent[0].body.p_batch;
-    check('play stats: a flush is ONE call to the narrow RPC, carrying the live session, the attempt and the event',
-      ok === true && sent.length === 1 && /\/rest\/v1\/rpc\/telemetry_ingest$/.test(sent[0].url) && b.s.length === 1 && b.a.length === 1 && b.e.length === 1
+    check('play stats: a flush is ONE call to the narrow RPC, carrying the live session, the attempt, its run.end and the event',
+      ok === true && sent.length === 1 && /\/rest\/v1\/rpc\/telemetry_ingest$/.test(sent[0].url) && b.s.length === 1 && b.a.length === 1 && b.e.length === 2
+      && b.e[0].n === 'run.end' && b.e[1].n === 'submit'
       && !('player' in b) && !b.s.concat(b.a, b.e).some(r => 'player_id' in r || 'pid' in r));
     check('play stats: a landed batch empties the queues, and the live session stays to be re-sent longer',
       t.state.q.a.length === 0 && t.state.q.e.length === 0 && t.state.q.s.length === 0 && !!t.state.cur);
     const off = boot({ lbFetch: async () => { throw new Error('offline'); } });
     off.t.telAttemptOpen(); off.t.telAttemptClose('quit');
     check('play stats: offline, the rows wait in the queue', (await off.t.telFlush(false)) === false && off.t.state.q.a.length === 1);
+    off.t.telAttemptOpen();
     off.t.telHide();
     check('play stats: putting the app away banks the time on screen and persists the stage in flight', off.t.state.cur.fg >= 0 && 'open' in off.t.state);
+    const lv = off.t.state.q.e.find(e => e.n === 'app.leave');
+    check('play stats: putting the app away sends an app.leave naming the attempt in flight, so a player who never returns still says where they left',
+      !!lv && lv.pr.mo === 'campaign' && lv.pr.li === 6 && /^[0-9a-f-]{36}$/.test(lv.pr.aid));
     off.t.telForget();
     check('play stats: MY DATA\'s delete empties the queue and starts a fresh session id', off.t.state.q.a.length === 0 && off.t.state.q.e.length === 0);
     off.t.telSetOff(true);

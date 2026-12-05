@@ -1,0 +1,10 @@
+{
+  "sim": "acdf2ec338e0",
+  "boards": {
+    "cargo-run:7": "bf88ee13156d",
+    "survey:7": "c4fc127e79f2",
+    "collector:7": "bdab91dee3fa",
+    "patrol:7": "3a473510e444",
+    "delegation:7": "2d0c5f84270b"
+  }
+}

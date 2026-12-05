@@ -308,7 +308,7 @@ const dSlide = (t, a, b, a0, a1) => a0 + angDiff(a1, a0) * dEase(dSeg(t, a, b));
 // Each is its own payoff, then a breath, then DEMO_FADE_OUT to dissolve in — a
 // payoff still landing while the envelope is closing reads as the loop cutting it off.
 const DEMO_LOOP = {
-  move: 4.0, normal: 3.5, wall: 4.9, heavy: 4.0,
+  move: 4.0, normal: 3.5, pair: 3.8, wall: 4.9, heavy: 4.0,
   line: 4.2, lock: 4.5, pickup: 3.8, strip: 5.2
 };
 // the colour coding is the game's, not the diorama's — a red here that is not the
@@ -574,6 +574,22 @@ const DEMO = {
     }
   },
   // CATCH THE GOLD RELAY — and then watch what it bought: both arcs grow.
+  // PAIRED TRAFFIC (2026-12-05): two reds at once, opposite sides — each emitter
+  // slides to its own and both crack together. The far red rides the top of the
+  // disc; on the live ring (the CALL) the whole ring shows, so both are in view.
+  pair(Rs, t) {
+    const A = DISC_BOT + 0.18, B = A + Math.PI, hit = 2.6;
+    demoNode(Rs, 0, dSlide(t, 0.5, 1.9, A - 1.9, A));
+    demoNode(Rs, 1, dSlide(t, 0.7, 2.1, B + 1.9, B));
+    if (t < hit) {
+      const z = 1 - dSeg(t, 0, hit);
+      demoThreat(Rs, A, z, 'normal'); demoThreat(Rs, B, z, 'normal');
+    } else {
+      const k = dSeg(t, hit, hit + 0.55);
+      demoZap(Rs, A, 0, 0, dSeg(t, hit, hit + 0.28)); demoZap(Rs, B, 0, 1, dSeg(t, hit, hit + 0.28));
+      demoPop(Rs, A, 0, k); demoPop(Rs, B, 0, k);
+    }
+  },
   pickup(Rs, t) {
     const A = DISC_BOT + 0.30, hit = 2.4;
     const wide = 0.30 + 0.16 * dEase(dSeg(t, hit, hit + 0.5));

@@ -334,6 +334,62 @@ evk as (
   select win.w, seg, name, coalesce(props->>'why', props->>'where', props->>'part', props->>'step', '') as k,
     count(*) as n, count(distinct player_id) as users
   from ev cross join ${windowsSql()} where d > current_date - win.w group by 1, 2, 3, 4
+),
+-- ---- 2026-12-05: the events that say WHY (34-telemetry.js) ----
+-- the last faults with what they carried: the message's first line, three frames, the scene
+flt as (
+  select e.at, e.seg, e.props, s.platform, s.model, s.os from ev e
+  left join public.telemetry_sessions s on s.id = e.session_id
+  where e.name = 'fault' order by e.at desc limit 40
+),
+-- the qualifier, lesson by lesson: who reached each lesson, and how each part ended
+qst as (
+  select win.w, seg, (props->>'p')::int as p, (props->>'s')::int as s, props->>'card' as card, count(distinct player_id) as users
+  from ev cross join ${windowsSql()} where name = 'qual.step' and d > current_date - win.w and props->>'p' ~ '^[0-9]+$' and props->>'s' ~ '^[0-9]+$'
+  group by 1, 2, 3, 4, 5
+),
+qen as (
+  select win.w, seg, (props->>'p')::int as p, props->>'r' as r, coalesce(props->>'sk', 'false') as sk, coalesce(props->>'card', '') as card,
+    coalesce(props->>'eb', '') as eb, count(*) as n, count(distinct player_id) as users, avg((props->>'t')::numeric) as t
+  from ev cross join ${windowsSql()} where name = 'qual.end' and d > current_date - win.w and props->>'p' ~ '^[0-9]+$'
+  group by 1, 2, 3, 4, 5, 6, 7
+),
+-- why a stage ended: run.end joined to its attempt row by the attempt's own id
+rend as (
+  select e.*, a.mode, a.camp_id, a.level_idx from ev e
+  join public.telemetry_attempts a on a.id::text = e.props->>'aid'
+  where e.name = 'run.end'
+),
+rwy as (
+  select win.w, seg, mode, camp_id, level_idx, props->>'r' as r, count(*) as n,
+    avg(nullif(props->>'t1', '')::numeric) as t1, avg(nullif(props->>'fps', '')::numeric) as fps,
+    sum(coalesce(nullif(props->>'slow', '')::int, 0)) as slow, avg(nullif(props->>'pf', '')::numeric) as pf
+  from rend cross join ${windowsSql()} where d > current_date - win.w group by 1, 2, 3, 4, 5, 6
+),
+rmk as (
+  select win.w, seg, camp_id, level_idx, split_part(tok, ' ', 1) as kind, sum(split_part(tok, ' ', 2)::int) as misses
+  from (select r.*, regexp_replace(t, '^([a-z]+)([0-9]+)$', '\\1 \\2') as tok
+        from rend r, regexp_split_to_table(coalesce(r.props->>'mk', ''), ' ') t where t ~ '^[a-z]+[0-9]+$') x
+  cross join ${windowsSql()} where d > current_date - win.w group by 1, 2, 3, 4, 5
+),
+-- where players were when they put the game away
+lvw as (
+  select win.w, seg, coalesce(props->>'st', '?') as st, coalesce(props->>'mo', '') as mo,
+    coalesce(props->>'p', '') as p, coalesce(props->>'card', '') as card, coalesce(props->>'eb', '') as eb,
+    count(*) as n, count(distinct player_id) as users
+  from ev cross join ${windowsSql()} where name = 'app.leave' and d > current_date - win.w group by 1, 2, 3, 4, 5, 6, 7
+),
+-- the first minute: the load, and each enlistment disc reached
+fmb as (
+  select win.w, seg, coalesce(props->>'first', '') as first, count(*) as n,
+    percentile_cont(0.5) within group (order by nullif(props->>'ms', '')::numeric) as p50,
+    percentile_cont(0.9) within group (order by nullif(props->>'ms', '')::numeric) as p90
+  from ev cross join ${windowsSql()} where name = 'flow.boot' and d > current_date - win.w group by 1, 2, 3
+),
+fme as (
+  select win.w, seg, (props->>'b')::int as b, (props->>'n')::int as n, count(distinct player_id) as users
+  from ev cross join ${windowsSql()} where name = 'flow.enlist' and d > current_date - win.w and props->>'b' ~ '^[0-9]+$' and props->>'n' ~ '^[0-9]+$'
+  group by 1, 2, 3, 4
 )
 select json_build_object(
   'at', now(),
@@ -352,7 +408,15 @@ select json_build_object(
   'modes', (select coalesce(json_agg(json_build_array(d, seg, mode, n, users, dur) order by d), '[]'::json) from modes),
   'events', (select coalesce(json_agg(json_build_array(d, seg, name, n, users) order by d), '[]'::json) from evd),
   'eventsWin', (select coalesce(json_agg(json_build_array(w, seg, name, n, users)), '[]'::json) from evw),
-  'eventKeys', (select coalesce(json_agg(json_build_array(w, seg, name, k, n, users)), '[]'::json) from evk)
+  'eventKeys', (select coalesce(json_agg(json_build_array(w, seg, name, k, n, users)), '[]'::json) from evk),
+  'faults', (select coalesce(json_agg(json_build_array(at, seg, props, platform, model, os) order by at desc), '[]'::json) from flt),
+  'qualSteps', (select coalesce(json_agg(json_build_array(w, seg, p, s, card, users)), '[]'::json) from qst),
+  'qualEnds', (select coalesce(json_agg(json_build_array(w, seg, p, r, sk, card, eb, n, users, t)), '[]'::json) from qen),
+  'runWhy', (select coalesce(json_agg(json_build_array(w, seg, mode, camp_id, level_idx, r, n, t1, fps, slow, pf)), '[]'::json) from rwy),
+  'missKinds', (select coalesce(json_agg(json_build_array(w, seg, camp_id, level_idx, kind, misses)), '[]'::json) from rmk),
+  'leaves', (select coalesce(json_agg(json_build_array(w, seg, st, mo, p, card, eb, n, users)), '[]'::json) from lvw),
+  'boot', (select coalesce(json_agg(json_build_array(w, seg, first, n, p50, p90)), '[]'::json) from fmb),
+  'enlist', (select coalesce(json_agg(json_build_array(w, seg, b, n, users)), '[]'::json) from fme)
 ) as doc;`;
 }
 

@@ -24,6 +24,15 @@ function spawnBolt(x1, y1, x2, y2) {
 // `levelIdx >= 4`), so the RIBBON is part 2. Armor debuts at stage 03, nets at 05, dead
 // zones at 06 and the phase locks at 07.
 //
+// THE PAIR LESSON (2026-12-05). Stage 02 sends PAIRED TRAFFIC — a red on each side at
+// once, one per thumb (`doubles`, 0.30 of its spawns) — and no part taught it: the
+// three-part cut kept part 1 to the reds and the power-up, and part 2 waits for stage
+// 03. By the rule above a stage-02 debut belongs in part 1, the last part before it,
+// so part 1 closes its reds on one pair: two reds called together, one per emitter.
+// The first month's funnel is why it is worth the six seconds: 5 players cleared stage
+// 01 and 3 cleared stage 02, and stage 02 is the first lane that asks both thumbs to
+// work apart.
+//
 // THE VOLLEY LESSON IS GONE (Gil, 2026-11-05: players find the volley on their own).
 // THE PULSE LESSON IS GONE TOO (Gil, the same day): a pad fills from stage 01, long
 // before a stage-07 lesson could explain it, so a full pad now lights its whole side of
@@ -35,6 +44,7 @@ const QUAL_PARTS = {
   1: { stage: 1, flag: 'tutorialDone', stamp: ['CERTIFICATION: PASSED', 'CLEARED FOR WARP'], list: [
     { card: 'move' },
     { card: 'normal', queue: ['normal', 'normal'] },
+    { card: 'pair',   queue: ['pair'] },        // stage 02's paired traffic (2026-12-05)
     { card: 'pickup', queue: ['pickup'] },
     { card: 'done' }] },
   2: { stage: 3, flag: 'qualPart2Done', stamp: ['PART 2 OF 3: PASSED', 'CLEARED FOR STAGE 03'], list: [
@@ -113,6 +123,7 @@ const INFO_CARDS = {
   heavy:  { title: 'ARMORED INTERDICTOR', lines: ['Dock BOTH emitters together', 'to collapse it.'] },
   line:   { title: 'BARRIER NET', lines: ['Cover BOTH ends —', 'one emitter on each.'] },
   lock:   { title: 'PHASE-LOCKED', lines: ['Only the MATCHING phase', 'collapses it.'] },
+  pair:   { title: 'PAIRED TRAFFIC', lines: ['Two at once, one on each side.', 'Each emitter takes its own.'] },
   pickup: { title: 'POWER-UP', lines: ['Golden relays arm powers.', 'Catch one with any emitter.'] },
   strip:  { title: 'BONUS RIBBON', lines: ['Optional: ride its crossing point.', 'A full ride banks a full PULSE.'] },
   wall:   { title: 'DEAD ZONE', lines: ['It seizes part of your rail.', 'Crossing FRIES — go around.'] },
@@ -207,7 +218,7 @@ function callAngle(kind) {
   if (kind === 'heavy') return clearOfNodes(nodes[0].angle + Math.PI, 0.7);
   if (kind === 'wall') return nodes[0].angle + Math.PI * 0.55 * side();
   if (kind === 'lock1') return clearOfNodes(nodes[1].angle + side() * rand(1.1, 1.8), 0.6);
-  if (kind === 'normal' || kind === 'lock0') return clearOfNodes(nodes[0].angle + side() * rand(1.1, 1.8), 0.6);
+  if (kind === 'normal' || kind === 'lock0' || kind === 'pair') return clearOfNodes(nodes[0].angle + side() * rand(1.1, 1.8), 0.6);
   return clearOfWalls(Math.random() * TAU);
 }
 function qualNext(kind) {
@@ -234,6 +245,14 @@ function qualSpawn(kind, a, gap) {
     en2.tut = 'strip';
     en2.len = 0.5; en2.amp = 0.22; en2.frq = 2.2; en2.ph = 0;
     if (a !== undefined) en2.angle = a;
+    return;
+  }
+  if (kind === 'pair') {
+    // two reds at once, on opposite sides — stage 02's `doubles` (51-linter: a + π).
+    // `mate`, not `partner`: a pair is two threats, and `partner` makes a net fail as one
+    const pa = a !== undefined ? a : Math.random() * TAU;
+    const e1 = spawnEnemy(pa, 'normal'), e2 = spawnEnemy(clearOfWalls(pa + Math.PI), 'normal');
+    e1.tut = e2.tut = 'pair'; e1.mate = e2; e2.mate = e1;
     return;
   }
   if (kind === 'wall') {
@@ -353,6 +372,7 @@ function qualRewind(kind) {
   tut.clock = s.clock; tut.snapAt = s.clock;
   tut.retry = null; tut.missCounted = false; tut.again = null; tut.t = 0;
   tut.rewind = { t: 0, dur: REWIND_DUR, kind, span, eLast: 0 }; tut.rewindAt = time;
+  tut.rewinds = (tut.rewinds | 0) + 1; // play statistics read it (telQualSnap)
   sfx.tutFreeze(); // the tape-warp: the run holds its breath, then picks up again
   buzz([18, 30, 18]);
   return true;
@@ -385,6 +405,7 @@ function qualRewindTick(dt) {
 function advanceQual() {
   tut.stage++;
   tut.t = 0;
+  telQualStep(); // play statistics: the lesson reached (34-telemetry.js)
   tut.again = null; // a fresh drill speaks in the present tense
   if (tut.stage >= qualList().length) { qualFinish(); return; } // safety: 'done' normally ends it
   const c = tutStage().card;
@@ -392,7 +413,7 @@ function advanceQual() {
     tut.queue = [];
     // rising clearance chord: the line accepts its defender
     sfx.qualified();
-    buzz([30, 40, 90]);
+    buzz([30, 40, 90], { note: 'success' }); // the platform's own success haptic on a phone (2026-12-05)
     return;
   }
   tut.queue = (tutStage().queue || []).slice();
@@ -406,6 +427,7 @@ function qualFinish() {
   tutCallRelease(); // the call's buffers (90-hud) are not needed past the course: zeroed and let go
   saveState();
   if (qualThen >= 0) { qualHandOver(); return; }
+  telQualSnap(); // play statistics: keep the course's last position past `tut = null`
   tut = null;
   endLevel(true);
 }
@@ -417,6 +439,10 @@ function qualFinish() {
 function qualHandOver() {
   if (!tut || tut.leaving) return;
   const i = qualThen;
+  // THE PART ENDED WELL, so it closes as one (2026-12-05). Nothing else would: the
+  // hand-over never reaches endLevel, and the stage's own resetRun used to file the
+  // part as a QUIT — 3 of the first month's 17 "quits" were finished parts.
+  telAttemptClose('clear');
   tut.leaving = true;
   tut.call = null; tut.rewind = null; laneVel = 1;
   enemies = []; pickups = []; latches = []; // nothing of the drill resolves under the warp
@@ -426,10 +452,12 @@ function qualHandOver() {
 // owed, or the menu it was opened from (the pause disc's QUIT, which a replay is).
 function qualSkip() {
   if (!qualSkipShown()) return;
+  tut.skipped = true; // play statistics: the part closes as passed, marked skipped (qual.end)
   progress[QUAL_PARTS[qualPart].flag] = true;
   saveState();
   tutCallRelease();
   if (qualThen >= 0) { qualHandOver(); return; }
+  telAttemptClose('clear'); // filed done above, so it closes as passed (qual.end says skipped)
   tut.leaving = true;
   startTrans('warp', () => {
     tut = null; endRunMusic(); Math.random = sysRandom;

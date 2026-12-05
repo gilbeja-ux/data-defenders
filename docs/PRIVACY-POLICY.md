@@ -32,9 +32,11 @@ Worth knowing, because the code has to keep these true:
   `supabase/migrations/20261105000000_telemetry.sql`): one row per app session
   (start, seconds on screen, platform, OS version, device model, app version,
   locale), one per stage attempt (mode, contract, stage, result, seconds flown,
-  score, LANE ASSIST), and named events from `track()` (a fault's site and
-  version, never its message; a submit's outcome; the tutorial's and the
-  paywall's own events). Same anonymous id, same legitimate-interest basis, read
+  score, LANE ASSIST), and named events from `track()` (a fault's site, version,
+  scrubbed first line, top three stack frames and scene — since 2026-12-05, the
+  message rides too; a run's end with misses by kind and frame health; the
+  qualifier's lesson-by-lesson steps; where the app was put away; the boot and
+  the enlistment's discs; a submit's outcome; the paywall's own events). Same anonymous id, same legitimate-interest basis, read
   only in aggregate (the traction page on the admin console), kept **thirteen
   months** (`purge_old_telemetry()`), erased by *Delete my runs* (the rows cascade
   from the auth user, and `my-data` deletes them by name first). The store-form

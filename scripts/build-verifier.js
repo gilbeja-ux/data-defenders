@@ -49,6 +49,33 @@ const SIM_LEVELS = require('./lib/sim-fingerprint.js').simLevels(root);
 // A replay is fully re-simulated whatever id it carries. The id never grants
 // trust; it only chooses which error a mismatched client is told.
 const COMPATIBLE = process.argv.includes('--compatible');
+// THE BOSS DEEP PASS (O-001, 2026-12-05). The public ids above barely reach a boss
+// fight, so "0 boards moved" said nothing about boss code and the rule was "after
+// boss code, deploy strict". The deep pass plays each of the five fights to the
+// machine's death (lib/sim-fingerprint.js, computeBossDeep) and is compared with the
+// record this script wrote last time (boss-deep.json, tracked beside sim-history).
+// A fight that plays differently refuses --compatible here, naming its stage; the
+// public ids are untouched, so no player's build is told it is out of date.
+const { simBossDeep } = require('./lib/sim-fingerprint.js');
+const bossDeepPath = path.join(root, 'supabase', 'functions', 'submit-run', 'boss-deep.json');
+const BOSS_DEEP = simBossDeep(root);
+let bossPrev = null;
+try { bossPrev = JSON.parse(fs.readFileSync(bossDeepPath, 'utf8')); } catch (e) { bossPrev = null; }
+const bossMoved = bossPrev && bossPrev.boards
+  ? Object.keys(BOSS_DEEP).filter(k => bossPrev.boards[k] !== BOSS_DEEP[k]) : [];
+// a board key is an id, not a name: say the stage as the nameplate does (house law)
+const STAGE_NAMES = require('./lib/sim-fingerprint.js').stageNames(root);
+const stageOf = k => (STAGE_NAMES[k] ? 'stage ' + STAGE_NAMES[k] : k);
+if (COMPATIBLE && bossMoved.length && !process.argv.includes('--boss-moved-ok')) {
+  console.error('✗ --compatible refused: a boss fight plays differently than at the last build');
+  for (const k of bossMoved) console.error('    ' + stageOf(k) + '  (' + k + ')');
+  console.error('  Deploy strict (npm run deploy:verifier), or pass --boss-moved-ok if you have');
+  console.error('  checked the change cannot score a recorded boss run differently.');
+  process.exit(1);
+}
+if (!bossPrev) console.log('  boss deep pass: no record yet — this build sets the baseline');
+else console.log('  boss deep pass: ' + (bossMoved.length ? bossMoved.map(stageOf).join(', ') + ' moved' : 'all five fights unchanged'));
+fs.writeFileSync(bossDeepPath, JSON.stringify({ sim: SIM_ID, boards: BOSS_DEEP }, null, 2) + '\n');
 const SIM_KEEP = 3;
 const historyPath = path.join(root, 'supabase', 'functions', 'submit-run', 'sim-history.json');
 let SIM_HISTORY = [];

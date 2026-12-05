@@ -5,6 +5,7 @@
 # The fingerprint cache: keyed by the sim's own hash, so a stale copy is simply
 # recomputed, and a fresh one spares the first `npm run build` the whole battery.
 .sim-fingerprint.json
+.sim-bossdeep.json
 # The sfx order the soundboard saves, and the takes it names: "implement the sfx order"
 # in a worktree needs both, and git carries neither.
 docs/sfx-order.json

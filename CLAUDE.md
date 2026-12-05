@@ -88,7 +88,12 @@ says 0 boards moved, `npm run deploy:verifier -- --compatible` (the new id and t
 ones both verify); if a board moved, `npm run deploy:verifier` strict. Skip it and every
 real score comes back `REJECTED 400: verification failed [a vs b]`, which reads as a
 scoring bug and is not one. The fingerprint battery sees only what it plays, and it
-barely reaches boss fights, so after boss code deploy strict, not `--compatible`.
+barely reaches boss fights, so a second pass covers them (O-001, 2026-12-05): the
+**boss deep pass** plays each of the five fights to the machine's death and is
+compared with `supabase/functions/submit-run/boss-deep.json`, the record the last
+build wrote. `build:verifier -- --compatible` refuses when a fight plays differently
+and names its stage; deploy strict then. The public board ids are not part of it, so
+no installed build is told it is outdated by a change in evidence.
 
 ## The test harness
 
