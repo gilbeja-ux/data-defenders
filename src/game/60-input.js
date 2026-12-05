@@ -816,6 +816,7 @@ function resetRun() {
   preT = 0; padArm = [false, false]; // parked: introT does not move until both thumbs land
   rimFX = []; latches = []; killStreaks = []; resumeHold = 0; warpT = WARP_DIVE; fadeT = 0.35;
   x10Seen = false; x10FxT = 0; // the first-x10 beat re-arms every run
+  x5Seen = false;               // …and the first-x5 one (2026-12-05)
   // slew last of all: a bearing named in the run being torn down must not still be
   // pulling a carriage off its parked angle on the first tick of the fresh one
   for (const n of nodes) { n.formedFx = false; n.formAt = 0; n.recoil = 0; n.deadT = 0; n.slew = null; }

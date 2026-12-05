@@ -109,6 +109,22 @@ function perfWatch(rawDt) {
   }
 }
 
+// ---------- the juice knobs (2026-12-05, the stage 01 pass) ----------
+// Gil judges these by eye; each is one number.
+const STREAK_BEAT = 5;      // the multiplier that earns the first-streak beat (72-tick)
+const SHAKE_PX = 6;         // camera travel at shake 1, in px — the old random jitter's reach
+const SHAKE_HZ = 9;         // how fast the smooth shake moves
+const SHAKE_REDUCED = 0.3;  // its share under the OS's reduced-motion setting
+const POPUP_IN = 0.16;      // seconds a score plate takes to land
+const POPUP_FROM = 0.55;    // the plate's size when it appears
+const POPUP_BACK = 2.2;     // its overshoot (a back-out ease; 0 = none)
+let reducedMotionMq = null;
+const reducedMotion = () => {
+  try {
+    if (!reducedMotionMq && typeof matchMedia === 'function') reducedMotionMq = matchMedia('(prefers-reduced-motion: reduce)');
+    return !!(reducedMotionMq && reducedMotionMq.matches);
+  } catch (e) { return false; }
+};
 // ---------- main loop ----------
 let last = performance.now();
 let frameDt = 0; // this frame's wall-clock dt — drives UI fx even when the sim clock is held
@@ -1132,7 +1148,15 @@ function frameBody(now) {
   paintN++;
 
   ctx.save();
-  if (shake > 0) ctx.translate(rand(-1, 1) * shake * 6, rand(-1, 1) * shake * 6);
+  // SMOOTH SHAKE (2026-12-05, the stage 01 juice pass). This was a fresh random offset
+  // every frame, which reads as jitter rather than impact. Summed sines at unrelated
+  // rates move the camera the same distance (SHAKE_PX at shake 1) along a path the eye
+  // can follow, and a player who asked the OS for reduced motion gets SHAKE_REDUCED of it.
+  if (shake > 0) {
+    const sk = shake * SHAKE_PX * (reducedMotion() ? SHAKE_REDUCED : 1), st = time * SHAKE_HZ;
+    ctx.translate(sk * (Math.sin(st * 1.7) + 0.5 * Math.sin(st * 4.3)) / 1.5,
+                  sk * (Math.sin(st * 2.3 + 1.1) + 0.5 * Math.sin(st * 3.7)) / 1.5);
+  }
 
   // background
   ctx.clearRect(-20, -20, W + 40, H + 40);
@@ -1574,6 +1598,12 @@ function drawEphemera(inGuide) {
     ctx.font = '700 15px Audiowide, system-ui';
     const tw = ctx.measureText(p.text).width;
     const px = clamp(p.x, tw / 2 + 12, W - tw / 2 - 12); // plates stay on screen
+    // THE POP (2026-12-05): a plate arrives from POPUP_FROM of its size and overshoots on
+    // a back-out ease over POPUP_IN seconds, so a number LANDS instead of appearing.
+    // `life` falls 0.9 a second (72-tick), so its age is (1 - life) / 0.9.
+    const pa = clamp((1 - p.life) / 0.9 / POPUP_IN, 0, 1), pq = pa - 1;
+    const ps = POPUP_FROM + (1 - POPUP_FROM) * (1 + (POPUP_BACK + 1) * pq * pq * pq + POPUP_BACK * pq * pq);
+    ctx.save(); ctx.translate(px, p.y - 4); ctx.scale(ps, ps); ctx.translate(-px, -(p.y - 4));
     ctx.globalAlpha = al * 0.72; // backing plate so popups read over any traffic
     ctx.fillStyle = 'rgba(4,10,22,0.9)';
     roundRect(px - tw / 2 - 9, p.y - 15, tw + 18, 21, 6); ctx.fill();
@@ -1583,6 +1613,7 @@ function drawEphemera(inGuide) {
     ctx.globalAlpha = al;
     ctx.fillStyle = p.color;
     ctx.fillText(p.text, px, p.y);
+    ctx.restore();
   }
   ctx.globalAlpha = 1; ctx.textAlign = 'left';
 }

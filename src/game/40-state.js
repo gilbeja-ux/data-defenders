@@ -107,6 +107,9 @@ let rimFX = [];               // reactive rim lighting: {a, t, col, w?} — w sc
 // the first-x10 beat: one golden sweep around the band the FIRST time a run's
 // combo reaches the score cap. Render-only — the sim never reads any of it.
 let x10Seen = false, x10FxT = 0, x10FxA = 0;
+// …and a smaller one at the first x5 (2026-12-05): stage 01 is 40 s of sparse traffic and
+// rarely reaches x10, so the first lane a player flies had no streak moment at all
+let x5Seen = false;
 let resumeHold = 0, resumeDigit = 0; // 3-2-1 after unpausing
 // THE WARP DIVE: the fly-IN at the start of a level, not the end. Set to
 // WARP_DIVE on entering a lane and decayed to 0 by update(); while it burns, the

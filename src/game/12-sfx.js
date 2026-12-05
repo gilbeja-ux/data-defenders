@@ -578,6 +578,12 @@ const sfx = {
     tone(1046, 0.14, 'triangle', 0.09, 1568, null, 0.12);
     tone(1568, 0.2, 'triangle', 0.07, 2093, null, 0.22);
   },
+  // the run's FIRST x5 (2026-12-05): the x10 take, a fourth lower (rate 0.75) and at
+  // half its level — the same family of sound, plainly the smaller step
+  x5() {
+    if (playSample('x10', 0.5, 0, 0.75, 0.12)) return;
+    tone(784, 0.12, 'triangle', 0.06, 1046, null, 0.12);
+  },
   chain() { // CHAIN OVERDRIVE: the zap arcs to the nearest interdictor
     if (playSample('chain')) return;
     tone(1976, 0.1, 'triangle', 0.08, 2960);

@@ -8450,6 +8450,23 @@ await tick();
       && /sfx\.newBest\(\); buzz\([^)]*note: 'success'/.test(read('src/game/95-menu.js'))
       && /buzz\(\[30, 40, 90\], \{ note: 'success' \}\)/.test(read('src/game/70-update.js')));
   }
+  // ---- THE STAGE 01 JUICE PASS (2026-12-05): render and sound only ----
+  {
+    const boot = read('src/game/99-boot.js'), tk = read('src/game/72-tick.js');
+    check('juice: the shake is summed sines, not a per-frame random offset, and eases off under reduced motion',
+      !/rand\(-1, 1\) \* shake/.test(boot) && /shake \* SHAKE_PX \* \(reducedMotion\(\) \? SHAKE_REDUCED : 1\)/.test(boot));
+    check('juice: a score plate lands on a back-out ease, every knob one number',
+      /ctx\.scale\(ps, ps\)/.test(boot) && ['STREAK_BEAT', 'SHAKE_PX', 'SHAKE_HZ', 'SHAKE_REDUCED', 'POPUP_IN', 'POPUP_FROM', 'POPUP_BACK']
+        .every(k => new RegExp('const ' + k + ' = [0-9.]+;').test(boot)));
+    check('juice: the first x5 of a run gets its beat once, below x10, and the sim never reads it',
+      /if \(!en\.tut && !x5Seen && scoreMul\(\) >= STREAK_BEAT && scoreMul\(\) < COMBO_CAP\) \{\s*x5Seen = true;/.test(tk)
+      && /x5Seen = false;/.test(read('src/game/60-input.js')));
+    // the ease itself: from POPUP_FROM, overshooting, landing exactly on 1
+    const ease = (x, from, c) => { const q = x - 1; return from + (1 - from) * (1 + (c + 1) * q * q * q + c * q * q); };
+    const peak = Math.max(...Array.from({ length: 50 }, (_, i) => ease(i / 49, 0.55, 2.2)));
+    check(`juice: the pop starts at its size, overshoots (peak ${peak.toFixed(2)}) and settles at exactly 1`,
+      Math.abs(ease(0, 0.55, 2.2) - 0.55) < 1e-9 && Math.abs(ease(1, 0.55, 2.2) - 1) < 1e-9 && peak > 1.02 && peak < 1.25);
+  }
   // ---- O-001 (2026-12-05): the boss deep pass ----
   {
     // in a child process: loading the sim installs its own DOM stubs on the global

@@ -1064,6 +1064,16 @@ function updateEnemy(en, C) {
         for (const [, pa] of boltPairs) rimFX.push({ a: pa, t: 0.5, col: '255,241,205', w: 1.8 });
         burst(ex, ey, '#fff1cd', 10, 3);
       }
+      // THE FIRST x5 (2026-12-05, the stage 01 juice pass): half the x10's beat — a
+      // call-out, the x10 chime a fourth lower and quieter, a light tap — so a first
+      // lane that never reaches x10 still answers a streak. Render and sound only:
+      // the sim never reads x5Seen, so no board id moves.
+      if (!en.tut && !x5Seen && scoreMul() >= STREAK_BEAT && scoreMul() < COMBO_CAP) {
+        x5Seen = true;
+        popup(W / 2, H * 0.30, 'STREAK x' + STREAK_BEAT, '#ffe9a8');
+        sfx.x5();
+        buzz(18, { strong: 0.2, weak: 0.5 });
+      }
       // the FIRST x10 of a run gets its own beat: a one-shot golden sweep
       // around the whole band (drawBandFX), a call-out and a chime
       if (!en.tut && !x10Seen && scoreMul() >= COMBO_CAP) {
