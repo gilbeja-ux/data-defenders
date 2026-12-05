@@ -113,6 +113,7 @@ Add the two store links under it (Play: `STORE_URL_ANDROID`, App Store: `STORE_U
 
 ## 6. The page art
 
-`docs/store/itch/` (made with the store stills, 2026-12-05): the **cover** (630 × 500) and the
-**screenshots** (the Play stills, 2160 × 1080, which itch shows at any size). Upload the cover
-under *Cover image* and three to five stills under *Screenshots*.
+In `docs/store/raw/review-2026-12-05/` (gitignored, like every store master), made from the
+current build on 2026-12-05: `itch/itch-cover.png` (630 × 500, and a 2x copy) for *Cover
+image*, and the Play stills in `play/` (2160 × 1080) for *Screenshots* — upload three to five.
+`contact-sheet.jpg` shows the whole set at a glance.
