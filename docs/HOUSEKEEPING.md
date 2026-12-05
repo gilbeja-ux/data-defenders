@@ -7,7 +7,7 @@ items in priority order, then walks the chosen one to a solution.
 
 **Item IDs are stable. Never renumber them.** For H-01 to H-30, priority equals
 the ID order: H-01 is the most important, H-30 the least. Items added later
-(H-31 to H-42, the last today) carry their own severity in the Sev column.
+(H-31 to H-45, the last today) carry their own severity in the Sev column.
 Reorder by moving the priority note, not the ID.
 
 Status values: `TODO` → `IN PROGRESS` → `BLOCKED` → `DONE`.
@@ -62,10 +62,13 @@ and, for H-37 to H-41, [docs/archive/AUDIT-2026-09-06.md](archive/AUDIT-2026-09-
 | H-34 | DONE | Art | MED | Boss lamp misled — the resting phase breathed into the LAST STAND's violet; now red → near-black ember, brightness only (Gil, 2026-08-27) |
 | H-37 | TODO | Store | MED | In-app review prompt on both platforms, asked once at the contract 1 boss verdict (audit 2026-09-06, S-3) |
 | H-38 | TODO | Privacy | MED | Leaderboard opt-out toggle: one settings row read before `lbSubmit` (audit 2026-09-06, P-1) |
-| H-39 | TODO | Access | MED | Comfort knobs: a MOTION row (FULL / REDUCED) for shake, red flash and the warp spool, `prefers-reduced-motion` read, one colour-blind check (audit 2026-09-06, P-2) |
+| H-39 | IN PROGRESS | Access | MED | Comfort knobs: a MOTION row (FULL / REDUCED) for shake, red flash and the warp spool, `prefers-reduced-motion` read, one colour-blind check (audit 2026-09-06, P-2). 2026-12-05: the shake reads `prefers-reduced-motion` (SHAKE_REDUCED); the settings row, the flash and the spool are still open |
 | H-40 | TODO | Stack | LOW | Minify the shipped JavaScript in `dist/` only, measured on the phone before and after (audit 2026-09-06, T-2) |
 | H-41 | TODO | Stack | LOW | CI builds neither shell: add a debug-signed `bundleRelease` job, the iOS twin optional (audit 2026-09-06, T-3) |
 | H-42 | TODO | Tooling | LOW | The fairness linter's walk drifts from the real lane after the first random pickup; a correct walk flags stage 15 at LANE OUT 0:37–0:36, which Gil ruled fine (2026-10-10) |
+| H-43 | DONE | Haptics | HIGH | Phone haptics: Capacitor reads LIGHT/MEDIUM/HEAVY and fell back to HEAVY on 'Light'/'Medium', so every tick thumped; patterns were one `vibrate()`. Fixed, patterns play as impacts, verdicts use the notification haptic (2026-12-05, next release) |
+| H-44 | DONE | Release | HIGH | O-001 closed: the boss deep pass plays all five fights to the machine's death; `build:verifier -- --compatible` refuses when one moved. Public ids untouched (2026-12-05) |
+| H-45 | DONE | Stats | HIGH | Telemetry gaps from the first month: fault message + frames + scene sent at once; run.end; qual.step / qual.end and the hand-over close; app.leave; flow.boot / flow.enlist; the traction page reads them (2026-12-05, next release) |
 
 ---
 

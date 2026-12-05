@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-itch/
+itch-build/
 build/
 .DS_Store
 *.log

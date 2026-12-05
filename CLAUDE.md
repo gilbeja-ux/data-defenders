@@ -27,6 +27,7 @@ release digest is `docs/CHANGELOG.md`; the audit backlog is `docs/HOUSEKEEPING.m
 | `npm run verifier:status` | Local sim id versus the deployed one. Exit 1 means stale. |
 | `npm run apk` | Debug APK to `~/Desktop/WarpVanguard.apk`, no Android Studio, no sudo. |
 | `npm run aab` | Signed Play bundle. Runs `npm test` first and ends by compiling the iOS shell for the simulator. Needs `android/key.properties`. |
+| `npm run itch` | Builds, stages `itch-build/` (a copy of `dist/`) and checks it against itch.io's HTML5 limits. `ITCH_TARGET=<user>/<game> npm run itch -- --push` uploads it with butler to the `html5` channel. The page settings and text are in `docs/ITCH-PAGE.md`. |
 | `npm run ios:build` / `ios:device` / `ios:archive` | Simulator, plugged-in iPhone, App Store `.ipa`. Every target runs `sync-version.js` first. |
 | `npm run version:sync` / `node scripts/sync-version.js --bump patch` | `package.json` is the only version source; `versionCode` is derived (`major*10000 + minor*100 + patch`) and written into Gradle and the Xcode project. Never edit a version by hand. |
 | `npm run hooks:install` | Sets `core.hooksPath` to `.githooks/`. The pre-push hook runs `npm test` on any change under `src`, `scripts`, `android`, `ios`, `supabase`, and refuses to push a sim the deployed verifier does not know. `SKIP_TESTS=1` and `--no-verify` bypass. |

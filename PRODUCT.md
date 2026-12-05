@@ -239,7 +239,8 @@ with two existing Play Store apps, which is part of why the name changed.)
 non-color cues at the cost of the language. Accessibility effort goes elsewhere instead:
 
 - `lowFX` performance watchdog for low-end Android devices.
-- Haptics (needs verification on a real iOS device).
+- Haptics (needs verification on a real iOS device). 2026-12-05: the impact style names
+  were wrong, so every phone haptic played HEAVY until the next release (H-43).
 - Safe-area aware layout and thumb reachability on the corner dial pads.
 - ARCS could return from git history (deleted 2026-07-27, d0c859e) as an
   accessibility option — but never as a scored-competition scheme, since it was

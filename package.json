@@ -34,6 +34,7 @@
     "admin": "node scripts/admin.js",
     "portal": "node scripts/portal.js",
     "aab": "bash scripts/build-aab.sh",
+    "itch": "node scripts/build-itch.js",
     "version:sync": "node scripts/sync-version.js",
     "test:coverage": "node scripts/test-fingerprint-coverage.mjs",
     "test:smoke": "node scripts/smoke.js",

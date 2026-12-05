@@ -428,6 +428,7 @@ The Void Packet, the node killer that floated in the bore in Null Graphite, was 
 - **Don't** use a node color (Signal Blue, Arc White) on anything that is not a node or its matching lock.
 - **Don't** add drawn-line electricity to convey energy — use glow plus texture (both zigzag and harmonic-ribbon filaments were rejected).
 - **Don't** add hit-stop or screen shake to routine kills. World flinch reads as bad; kill feedback is burst, rim flash, node recoil, and haptics.
+- **Do** keep shake smooth: summed sines along a path the eye can follow, never a fresh random offset each frame (2026-12-05; SHAKE_PX, SHAKE_HZ, SHAKE_REDUCED in 99-boot). Score plates land on a short back-out ease (POPUP_IN, POPUP_FROM, POPUP_BACK).
 - **Don't** use monospace for anything the player has to read as language.
 - **Don't** introduce a melodic riser or pitch slide into the boot sequence — it reads as comical against the tactical register.
 - **Don't** re-attempt the kill effect casually. Six iterations have been rejected; prototype options as screenshots or video and let the author pick.

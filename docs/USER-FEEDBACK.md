@@ -89,7 +89,12 @@ BUILT (on master, awaiting a release) → DONE (shipped, version noted).
 
 ## OPEN
 
-### O-001 · The sim fingerprint is blind to every boss fight
+### O-001 · The sim fingerprint is blind to every boss fight — CLOSED 2026-12-05
+- **Closed:** the boss deep pass (`scripts/lib/sim-fingerprint.js`, `computeBossDeep`) plays
+  each fight to the machine's death — 40 s natural, then an orb every 5 s, both keys at the
+  last stand — and `build:verifier -- --compatible` refuses when one moved, naming the stage.
+  Proved on a copy with `RAY_CHARGE_RELEASE` +0.2 s: public ids 0 of 41 moved, boss deep 3 of
+  5 moved. The public ids are untouched, so no installed build sees UPDATE GAME. H-44.
 - **Found:** 2026-08-27, while checking F-013's blast radius.
 - The battery plays each lane for `duration * 60 + 240` steps. On the five lanes that carry
   a boss (the eighth stage of each contract) the machine surfaces at about step 3000 against a

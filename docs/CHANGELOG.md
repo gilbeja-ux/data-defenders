@@ -6,6 +6,39 @@ what a player meets. The commit trail between two versions is
 
 ---
 
+## Next release — unreleased (built 2026-12-05)
+
+From the first month's play statistics (21 players, 6–29 November). Not yet versioned:
+`node scripts/sync-version.js --bump patch` names it when it ships.
+
+### The first run
+- **Part 1 teaches the pair.** Stage 02 sends paired traffic (a red on each side at
+  once) and no part taught it. Part 1 now closes its reds on one called pair, one red
+  per emitter. 5 players cleared stage 01 and 3 cleared stage 02.
+
+### In every stage
+- **Score plates land** on a short overshoot instead of appearing.
+- **The camera shake is smooth.** Summed sines in place of a fresh random offset each
+  frame, the same reach; a phone set to reduce motion gets 30% of it.
+- **The first x5 of a run gets a beat** (STREAK x5, a smaller chime), because stage 01
+  rarely reaches the x10 beat.
+- **Phone haptics play as designed.** Every light tap was landing as the heaviest thump
+  (the style names were not the plugin's), and every pattern was one long buzz. Taps
+  are light again, a pattern is felt as its own beats, and a stage cleared, a stage
+  lost, a new best and QUALIFIED use the phone's own success and error haptics.
+
+### Behind the game
+- **Play statistics say why.** A crash reports its message, its top stack frames and
+  the screen it broke on, the moment it happens. A run's end reports what got past and
+  how smoothly it ran. The course reports each lesson reached and closes a finished part
+  as cleared (3 of the first month's 17 "quits" were finished parts). Putting the app
+  away reports where the player was. The traction page shows all of it.
+- **The boss fights have a fingerprint.** A second pass plays all five fights to the end,
+  and a verifier deploy refuses `--compatible` when one plays differently (O-001).
+- **A free web build for itch.io** (`npm run itch`, `docs/ITCH-PAGE.md`).
+
+---
+
 ## 1.1.1 — 2026-11-06 (versionCode 10101)
 
 Google Play only; the App Store keeps 1.1.0. The same game as 1.1.0. The Android

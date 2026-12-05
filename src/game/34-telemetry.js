@@ -308,10 +308,18 @@ function telLeave() {
 // flow.boot: the splash has cleared — how long the load took and whether this is the
 // player's first-ever launch. flow.enlist: each disc of the enlistment reached
 // (60-input, enlistTap), so the funnel shows the beat a new player stops on.
+// where a web build is being played: itch.io serves the HTML5 upload from *.itch.zone
+// (scripts/build-itch.js), and the session's channel column knows only store/web/dev
+function telHost() {
+  const ch = telChannel();
+  if (ch !== 'web') return ch;
+  const h = String((window.location && window.location.hostname) || '');
+  return /(^|\.)itch\.(zone|io)$/.test(h) ? 'itch' : 'web';
+}
 function telBootDone() {
   if (!TEL.on) return;
   track('flow.boot', { ms: telG(() => Math.round(performance.now()), null), first: telG(() => !progress.enlisted, null),
-    lfx: telG(() => !!lowFX, null) });
+    lfx: telG(() => !!lowFX, null), host: telG(telHost, null) });
 }
 function telEnlist(beat, of, snapped) {
   if (!TEL.on) return;
