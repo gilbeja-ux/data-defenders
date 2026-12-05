@@ -6,10 +6,10 @@ what a player meets. The commit trail between two versions is
 
 ---
 
-## Next release — unreleased (built 2026-12-05)
+## 1.1.2 — 2026-12-05 (versionCode 10102)
 
-From the first month's play statistics (21 players, 6–29 November). Not yet versioned:
-`node scripts/sync-version.js --bump patch` names it when it ships.
+Both stores. From the first month's play statistics (21 players, 6–29 November).
+Verifier sim 58750f3273a3, deployed --compatible.
 
 ### The first run
 - **Part 1 teaches the pair.** Stage 02 sends paired traffic (a red on each side at
